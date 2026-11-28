@@ -1122,13 +1122,28 @@ end
 -- An icon cropped to its middle with a 1px border; returns the border frame.
 function SK.Icon(tex, parentForBorder)
     if not tex then return end
-    -- A masked icon (the round one on the recipe-learned toast) refuses
-    -- SetTexCoord, and a square border would not fit its shape: leave it.
-    if tex.GetNumMaskTextures and tex:GetNumMaskTextures() > 0 then return end
-    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    if parentForBorder == false then return end
-    local px = SK.Pixel(tex:GetParent())
-    return SK.Backdrop(tex, "none", -px, px, px, -px)
+    local function Masked() return tex.GetNumMaskTextures and tex:GetNumMaskTextures() > 0 end
+    local border
+    if parentForBorder ~= false then
+        local px = SK.Pixel(tex:GetParent())
+        border = SK.Backdrop(tex, "none", -px, px, px, -px)
+    end
+    -- A masked texture refuses SetTexCoord. Many callers take the mask off
+    -- right after this returns (the profession output icon), so look again
+    -- next frame; one that stays masked is round by design (the
+    -- recipe-learned toast) and keeps its shape, without a square border.
+    if Masked() then
+        C_Timer.After(0, function()
+            if Masked() then
+                if border then border:Hide() end
+            else
+                tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            end
+        end)
+    else
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+    return border
 end
 
 -- Item quality on the border instead of Blizzard's IconBorder.
