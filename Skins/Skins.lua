@@ -1120,6 +1120,9 @@ end
 -- An icon cropped to its middle with a 1px border; returns the border frame.
 function SK.Icon(tex, parentForBorder)
     if not tex then return end
+    -- A masked icon (the round one on the recipe-learned toast) refuses
+    -- SetTexCoord, and a square border would not fit its shape: leave it.
+    if tex.GetNumMaskTextures and tex:GetNumMaskTextures() > 0 then return end
     tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     if parentForBorder == false then return end
     local px = SK.Pixel(tex:GetParent())
