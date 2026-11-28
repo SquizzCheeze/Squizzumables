@@ -169,6 +169,8 @@ SK.WINDOWS = {
     { key = "soulbinds",  label = "Soulbinds",                         elv = "soulbinds", addon = "Blizzard_Soulbinds" },
     { key = "torghastLevelPicker", label = "Torghast Layers",          elv = "torghastLevelPicker", addon = "Blizzard_TorghastLevelPicker" },
     { key = "subscriptionInterstitial", label = "Subscription Offer",  elv = "subscriptionInterstitial", addon = "Blizzard_SubscriptionInterstitialUI" },
+    -- Other addons' windows (no ElvUI key: ElvUI does not skin them).
+    { key = "bugsack",    label = "BugSack",                           addon = "BugSack" },
 }
 -- Windows this client does not have: retail-only ones flagged above, and any
 -- whose Blizzard addon does not exist here at all.

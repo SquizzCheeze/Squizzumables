@@ -2105,3 +2105,42 @@ SK.Define("legacy", function()
         end
     end
 end)
+
+-- ============================================================================
+-- BugSack (another addon's window)
+-- ============================================================================
+
+-- BugSack builds its window the first time it opens (OpenSack / OpenConfig),
+-- so the skin waits for that. The frames it keeps in locals are reached
+-- through their global names or their parents.
+local function BugSackWindow()
+    local f = G("BugSackFrame")
+    if not f or not SK.Once(f) then return end
+    SK.Window(f)
+    local text = G("BugSackScrollText")
+    local area = text and text:GetParent()
+    if area then
+        SK.Backdrop(area, "button", -4, 4, 2, -4)
+        if area.ScrollBar then SK.ScrollBar(area.ScrollBar) end
+    end
+    Buttons(G("BugSackNextButton"), G("BugSackPrevButton"), G("BugSackSendButton"), G("BugSackWipeButton"))
+    local tabs = {}
+    for _, n in ipairs({ "BugSackTabAll", "BugSackTabSession", "BugSackTabLast", "BugSackTabOptions" }) do
+        local tab = G(n)
+        if tab then
+            SK.Tab(tab)
+            tabs[#tabs + 1] = tab
+        end
+    end
+    SK.LayoutTabs(f, tabs)
+    -- The options tab's ticks and dropdowns.
+    SK.Auto(f)
+end
+
+SK.Define("bugsack", function()
+    local bs = G("BugSack")
+    if not bs then return end
+    BugSackWindow()
+    Hook(bs, "OpenSack", BugSackWindow)
+    Hook(bs, "OpenConfig", BugSackWindow)
+end)

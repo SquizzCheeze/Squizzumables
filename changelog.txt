@@ -3,6 +3,8 @@ Squizzumables Changelog
 
 V2.11
 
+- Window skins: BugSack's window (the error list) is skinned too, with its
+  own switch under Skins > Windows.
 - Fixed: "Cannot set tex coords when texture has mask" errors with the
   Alerts skin on, when a toast with a round icon appeared (recipe learned).
   Round icons are left as they are.
