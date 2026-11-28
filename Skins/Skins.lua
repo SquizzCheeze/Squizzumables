@@ -1122,26 +1122,22 @@ end
 -- An icon cropped to its middle with a 1px border; returns the border frame.
 function SK.Icon(tex, parentForBorder)
     if not tex then return end
-    local function Masked() return tex.GetNumMaskTextures and tex:GetNumMaskTextures() > 0 end
     local border
     if parentForBorder ~= false then
         local px = SK.Pixel(tex:GetParent())
         border = SK.Backdrop(tex, "none", -px, px, px, -px)
     end
-    -- A masked texture refuses SetTexCoord. Many callers take the mask off
-    -- right after this returns (the profession output icon), so look again
-    -- next frame; one that stays masked is round by design (the
-    -- recipe-learned toast) and keeps its shape, without a square border.
-    if Masked() then
+    -- A masked texture refuses SetTexCoord, and a mask can come from a mask
+    -- texture OR a plain SetMask(file) (the recipe-learned toast), which
+    -- GetNumMaskTextures does not count; so try it and treat a refusal as
+    -- masked. Many callers take the mask off right after this returns (the
+    -- profession output icon), so try again next frame; one still masked
+    -- then is round by design and keeps its shape, without a square border.
+    local function Crop() return pcall(tex.SetTexCoord, tex, 0.08, 0.92, 0.08, 0.92) end
+    if not Crop() then
         C_Timer.After(0, function()
-            if Masked() then
-                if border then border:Hide() end
-            else
-                tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            end
+            if not Crop() and border then border:Hide() end
         end)
-    else
-        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     end
     return border
 end
