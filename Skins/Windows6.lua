@@ -2113,9 +2113,12 @@ end)
 -- BugSack builds its window the first time it opens (OpenSack / OpenConfig),
 -- so the skin waits for that. The frames it keeps in locals are reached
 -- through their global names or their parents.
+local bugSackDone
 local function BugSackWindow()
     local f = G("BugSackFrame")
-    if not f or not SK.Once(f) then return end
+    -- Not SK.Once(f): SK.Window checks that itself and would skip the frame.
+    if not f or bugSackDone then return end
+    bugSackDone = true
     SK.Window(f)
     local text = G("BugSackScrollText")
     local area = text and text:GetParent()
