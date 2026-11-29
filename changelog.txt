@@ -1,7 +1,7 @@
 Squizzumables Changelog
 =======================
 
-V2.11
+V2.11 (2026-11-29)
 
 - Minimap > Dungeon View: in a dungeon or raid with no map of its own
   (every one on WoW Forever), your world map key can open the live minimap
@@ -18,12 +18,5 @@ V2.11
 - Fixed: "Cannot set tex coords when texture has mask" errors with the
   Alerts skin on, when a toast with a round icon appeared (recipe learned).
   Round icons are left as they are.
-
-
-V2.10 (2026-11-28)
-
-- Fixed: with Short Channel Names on, leaving or joining a channel said
-  "Left Channel: [5]" without the channel's name. Those notices keep the
-  full name now; chat lines still show the short one.
 
 

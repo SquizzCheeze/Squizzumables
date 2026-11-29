@@ -8,6 +8,13 @@ history as its release notes. Older sections move here instead of being
 deleted: many carry root-cause writeups worth grepping before assuming a bug
 is fresh. This file is in the .pkgmeta ignore list, so it never ships.
 
+V2.10 (2026-11-28)
+
+- Fixed: with Short Channel Names on, leaving or joining a channel said
+  "Left Channel: [5]" without the channel's name. Those notices keep the
+  full name now; chat lines still show the short one.
+
+
 V2.9 (2026-11-28)
 
 - Fixed: an error when the Friends window opened with skins on (retail):

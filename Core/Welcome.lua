@@ -21,6 +21,11 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
+    ["2.11"] = {
+        "Minimap > Dungeon View: in dungeons with no map (all of them on WoW Forever), your map key can open the live minimap large in the middle of the screen. Off by default.",
+        "World Map (WoW Forever): zones show their level range and the fishing skill they need when you hover them, coloured for you.",
+        "BugSack's window is skinned, and a toast error with the Alerts skin is fixed.",
+    },
     ["2.10"] = {
         "Chat: leaving or joining a channel shows the channel's name again with Short Channel Names on.",
     },
