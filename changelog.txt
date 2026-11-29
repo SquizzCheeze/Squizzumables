@@ -8,6 +8,11 @@ V2.11
   large in the middle of the screen: the dungeon round you, your arrow and
   your group, in combat too. The key or Escape puts it back; a World Map
   button opens the ordinary map. Off by default; needs the restyled minimap.
+- World Map (WoW Forever): hover a zone on a continent map to see its level
+  range after the name, coloured for your level the way quests are, and the
+  fishing skill it needs underneath, coloured for yours. Forever's game data
+  has neither, so the numbers are our own (the classic ones). Under World
+  Map > Zone Levels, both on.
 - Window skins: BugSack's window (the error list) is skinned too, with its
   own switch under Skins > Windows.
 - Fixed: "Cannot set tex coords when texture has mask" errors with the

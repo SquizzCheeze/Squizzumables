@@ -59,12 +59,28 @@ end
 -- Settings
 -- ============================================================================
 
+-- WoW Forever only: retail's labels already carry Blizzard's own ranges.
+-- Appended to the page's rows before Describe, which registers defaults.
+function WM.ForeverRows(rows)
+    if not BH.IS_FOREVER then return rows end
+    for _, row in ipairs({
+        { type = "header", label = "ZONE LEVELS" },
+        { key = "wmZoneLevels", type = "check", default = true, label = "Level Range on Zone Names",
+          tip = "Hover a zone on a continent map: its level range follows the name, coloured for your level "
+            .. "the way quests are (red too high, yellow right for you, green easy, grey trivial)." },
+        { key = "wmZoneFishing", type = "check", default = true, label = "Fishing Skill Under Them",
+          tip = "The fishing skill the zone needs, coloured for yours: red too low to fish there, yellow "
+            .. "some will get away, green none will. The number in brackets is the skill where none get away." },
+    }) do rows[#rows + 1] = row end
+    return rows
+end
+
 local reloadAsked
 WM.SETTINGS = ns.Settings.Describe({
     master = "wmEnabled",
     apply = Apply,
     pages = {
-        { key = "general", label = "General", rows = {
+        { key = "general", label = "General", rows = WM.ForeverRows({
             { key = "wmEnabled", type = "check", default = false, label = "Restyle the World Map",
               tip = "Scale, fading while you move and coordinates for the world map.\n\nWaits while ElvUI's world map "
                 .. "(ElvUI > General > World Map) or WindTools' (WindTools > Maps > World Map) is on; untick them "
@@ -108,7 +124,7 @@ WM.SETTINGS = ns.Settings.Describe({
               when = function(s) return s.wmReveal and s.wmRevealTint end },
             { key = "wmRevealAlpha", type = "slider", default = 1, min = 0.1, max = 1, step = 0.05,
               label = "Their Opacity", when = function(s) return s.wmReveal end },
-        } },
+        }) },
     },
 })
 
@@ -345,9 +361,103 @@ local function Hook()
     end
 end
 
+-- ============================================================================
+-- Zone levels and fishing on the area label (WoW Forever)
+-- ============================================================================
+-- Blizzard's label already adds a coloured level range when the game knows
+-- one (C_Map.GetMapLevels); Forever's tables know none, so the numbers come
+-- from Maps/ZoneLevels_Forever.lua. Blizzard's label sets its text only when
+-- something changed, so the post-hook adds ours after each such pass and
+-- leaves the text alone when it already reads right.
+
+local FISHING_SKILL_LINE = 356
+
+local function FishingSkill()
+    if not (GetProfessions and GetProfessionInfo) then return nil end
+    for i = 1, 7 do
+        local idx = select(i, GetProfessions())
+        if idx then
+            local _, _, rank, _, _, _, skillLine, modifier = GetProfessionInfo(idx)
+            if skillLine == FISHING_SKILL_LINE then return (rank or 0) + (modifier or 0) end
+        end
+    end
+    return nil
+end
+
+local function Hex(c) return c and RGBTableToColorCode and RGBTableToColorCode(c) or "|cffffffff" end
+
+local function LevelText(z)
+    if not (z.lo and z.hi) then return nil end
+    local level = UnitLevel("player") or 1
+    local color
+    if level < z.lo then
+        color = GetQuestDifficultyColor(z.lo)
+    elseif level > z.hi then
+        -- As Blizzard does: a zone wholly below you is never yellow.
+        color = GetQuestDifficultyColor(z.hi - 2)
+    else
+        color = QuestDifficultyColors and QuestDifficultyColors["difficult"]
+    end
+    local range = z.lo == z.hi and tostring(z.hi) or (z.lo .. "-" .. z.hi)
+    return Hex(color) .. " (" .. range .. ")|r"
+end
+
+local function FishingText(z)
+    if not z.fish then return nil end
+    local skill = FishingSkill()
+    local q = QuestDifficultyColors or {}
+    local color
+    if not skill then color = q["header"]
+    elseif skill < z.fish then color = q["impossible"]
+    elseif skill < (z.fishMax or z.fish) then color = q["difficult"]
+    else color = q["standard"] end
+    local need = z.fishMax and z.fishMax ~= z.fish and (z.fish .. " (" .. z.fishMax .. ")") or tostring(z.fish)
+    return Hex(color) .. "Fishing " .. need .. "|r"
+end
+
+local function DecorateLabel(label)
+    if not (BH.IS_FOREVER and ns.ZoneLevels and Active()) then return end
+    local s = Settings()
+    if not (s.wmZoneLevels or s.wmZoneFishing) then return end
+    local types = _G.MAP_AREA_LABEL_TYPE
+    local area = types and label.labelInfoByType and label.labelInfoByType[types.AREA_NAME]
+    if not (area and area.name) or label:GetHighestPriorityLabelInfo() ~= area then return end
+    local map = label.dataProvider and label.dataProvider:GetMap()
+    if not map then return end
+    local x, y = map:GetNormalizedCursorPosition()
+    local mapID = map:GetMapID()
+    if not (x and mapID) then return end
+    local info = C_Map.GetMapInfoAtPosition(mapID, x, y)
+    if not info or info.mapID == mapID or info.name ~= area.name then return end
+    local z = ns.ZoneLevels[info.mapID]
+    if not z then return end
+
+    local name = area.name .. ((s.wmZoneLevels and LevelText(z)) or "")
+    if label.Name:GetText() ~= name then label.Name:SetText(name) end
+    local fishing = s.wmZoneFishing and FishingText(z)
+    if fishing and not area.description and label.Description:GetText() ~= fishing then
+        label.Description:SetText(fishing)
+    end
+end
+
+local labelHooked
+local function HookLabel()
+    local map = Map()
+    if labelHooked or not (map and map.dataProviders and BH.IS_FOREVER) then return end
+    for dp in pairs(map.dataProviders) do
+        local label = type(dp) == "table" and dp.Label
+        if label and label.EvaluateLabels and label.labelInfoByType and label.GetHighestPriorityLabelInfo then
+            hooksecurefunc(label, "EvaluateLabels", DecorateLabel)
+            labelHooked = true
+            return
+        end
+    end
+end
+
 function WM.Apply()
     if not Active() then return end
     Hook()
+    HookLabel()
     WM.styled = true
     Place()
     HookPins()

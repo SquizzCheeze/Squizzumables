@@ -75,6 +75,7 @@ Maps\Minimap.lua
 Maps\MinimapButtons.lua
 Maps\RevealData_Retail.lua
 Maps\RevealData_Forever.lua
+Maps\ZoneLevels_Forever.lua
 Maps\WorldMap.lua
 Maps\Waypoints.lua
 Maps\EventTracker.lua
