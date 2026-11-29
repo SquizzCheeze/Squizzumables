@@ -166,6 +166,15 @@ MM.SETTINGS = ns.Settings.Describe({
             { key = "mmZoneOutline", type = "dropdown", default = "OUTLINE", items = OUTLINES, label = "Outline" },
         } },
         { key = "icons", label = "Icons", rows = iconRows },
+        { key = "dungeon", label = "Dungeon View", rows = {
+            { key = "mmDungeonView", type = "check", default = false, label = "Big Minimap on the Map Key in Dungeons",
+              tip = "Inside a dungeon or raid with no map of its own (every one on WoW Forever), your world map key "
+                .. "opens the live minimap large in the middle of the screen instead: the dungeon around you, your "
+                .. "arrow and your group, in combat too. The key or Escape puts it back.\n\nDungeons that do have "
+                .. "a map (retail) keep opening it." },
+            { key = "mmDungeonSize", type = "slider", default = 700, min = 300, max = 1000, step = 10,
+              label = "Size", when = function(s) return s.mmDungeonView end },
+        } },
     },
 })
 
@@ -303,7 +312,7 @@ local origParent = {}
 local placing
 
 local function PlaceIcons()
-    if placing or not Active() or InCombatLockdown() then return end
+    if placing or not Active() or InCombatLockdown() or MM.dungeonOpen then return end
     placing = true
     local s = Settings()
     for _, icon in ipairs(ICONS) do
@@ -518,10 +527,13 @@ local function Hook()
 end
 
 function MM.Apply()
+    if MM.UpdateDungeonKeys then MM.UpdateDungeonKeys() end
     if not Active() then
         if mover then mover:Hide() end
         return
     end
+    -- The Dungeon View has the map; it re-applies when it closes.
+    if MM.dungeonOpen then MM.dungeonPending = true return end
     if InCombatLockdown() then MM.pending = true return end
     Build()
     Hook()
@@ -572,6 +584,229 @@ function MM.Apply()
 
     mover:SetShown(BH.unlockMode and true or false)
     mover:EnableMouse(BH.unlockMode and true or false)
+end
+
+-- ============================================================================
+-- Dungeon View: the live minimap, large, on the map key
+-- ============================================================================
+-- WoW Forever has no dungeon maps at all (its UiMap table has none of type
+-- Dungeon), so the world map key in a dungeon shows the zone outside. The
+-- minimap, though, draws the dungeon's terrain round you, with your arrow
+-- and your group, in combat too. This moves that minimap to the middle of
+-- the screen, large and zoomed right out, while the key is pressed. Same
+-- idea as the Dungeon Lens add-on; written here, not copied.
+--
+-- The minimap is not a protected frame, so opening and closing work in
+-- combat. Only the key override (a binding) waits for combat to end.
+--
+-- Frames placed against the minimap (the data text strip, the add-on
+-- button bar, the event tracker, the icons) would follow it to the middle,
+-- so while open each anchor naming the minimap is pointed at a stand-in
+-- frame left in its old place, and put back on close.
+
+local dvPanel, dvGhost, dvKeyOwner, dvSaved
+local dvKeysOn
+
+local function InDungeon()
+    local inside, kind = IsInInstance()
+    return inside and (kind == "party" or kind == "raid")
+end
+
+-- A dungeon with real map art (retail) keeps its map.
+local function HasOwnMap()
+    local id = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    return id and C_Map.MapHasArt and C_Map.MapHasArt(id) and true or false
+end
+
+local function DungeonViewWanted()
+    return Active() and Settings().mmDungeonView and InDungeon() and not HasOwnMap()
+end
+
+-- Point every anchor that names `from` at `to` instead, on frames we may move.
+local function Repoint(frames, from, to)
+    for _, f in ipairs(frames) do
+        if not (f.IsProtected and f:IsProtected()) then
+            local points = {}
+            for i = 1, f:GetNumPoints() do points[i] = { f:GetPoint(i) } end
+            f:ClearAllPoints()
+            for _, p in ipairs(points) do
+                f:SetPoint(p[1], p[2] == from and to or p[2], p[3], p[4], p[5])
+            end
+        end
+    end
+end
+
+local function Followers()
+    local list, seen = {}, {}
+    local function Check(f)
+        if not f or seen[f] or f == Minimap or not f.GetNumPoints then return end
+        seen[f] = true
+        for i = 1, f:GetNumPoints() do
+            local _, rel = f:GetPoint(i)
+            if rel == Minimap then list[#list + 1] = f return end
+        end
+    end
+    for _, f in ipairs({ UIParent:GetChildren() }) do Check(f) end
+    local c = Cluster()
+    if c then for _, f in ipairs({ c:GetChildren() }) do Check(f) end end
+    for _, icon in ipairs(ICONS) do Check(icon.get()) end
+    Check(_G.TimeManagerClockButton)
+    return list
+end
+
+local function CloseDungeonView()
+    if dvPanel and dvPanel:IsShown() then dvPanel:Hide() end
+end
+
+local function RestoreDungeonView()
+    local s = dvSaved
+    if not s then return end
+    dvSaved = nil
+    Minimap:ClearAllPoints()
+    for _, p in ipairs(s.points) do Minimap:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
+    Minimap:SetSize(s.width, s.height)
+    Minimap:SetFrameStrata(s.strata)
+    Minimap:SetFrameLevel(s.level)
+    Repoint(s.followers, dvGhost, Minimap)
+    for _, e in ipairs(s.hidden) do e.frame:SetShown(e.shown) end
+    if edge then edge:SetShown(s.edgeShown) end
+    MM.dungeonOpen = nil
+    Minimap:SetZoom(s.zoom > 0 and 0 or 1)
+    Minimap:SetZoom(s.zoom)
+    if MM.dungeonPending then
+        MM.dungeonPending = nil
+        MM.Apply()
+    end
+end
+
+local function BuildDungeonView()
+    if dvPanel then return end
+    local SK = ns.Skins
+    dvPanel = CreateFrame("Frame", "SquizzumablesDungeonView", UIParent)
+    dvPanel:SetFrameStrata("DIALOG")
+    dvPanel:SetPoint("CENTER")
+    dvPanel:EnableMouse(false)
+    dvPanel:Hide()
+    tinsert(UISpecialFrames, "SquizzumablesDungeonView")
+    dvPanel:SetScript("OnHide", RestoreDungeonView)
+
+    -- Nothing opaque over the map area: only a title strip and a border.
+    local head = CreateFrame("Frame", nil, dvPanel)
+    head:SetPoint("BOTTOMLEFT", dvPanel, "TOPLEFT", 0, 2)
+    head:SetPoint("BOTTOMRIGHT", dvPanel, "TOPRIGHT", 0, 2)
+    head:SetHeight(26)
+    if SK and SK.Backdrop then SK.Backdrop(head, "button") end
+    if SK and SK.Backdrop then SK.Backdrop(dvPanel, "none", -1, 1, 1, -1) end
+    local title = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("LEFT", 10, 0)
+    dvPanel.title = title
+
+    local closeBtn = CreateFrame("Button", nil, head, "UIPanelCloseButton")
+    closeBtn:SetPoint("RIGHT", -2, 0)
+    closeBtn:SetScript("OnClick", CloseDungeonView)
+    if SK and SK.Close then pcall(SK.Close, closeBtn) end
+
+    local world = CreateFrame("Button", nil, head, "UIPanelButtonTemplate")
+    world:SetSize(90, 20)
+    world:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
+    world:SetText("World Map")
+    world:SetScript("OnClick", function()
+        CloseDungeonView()
+        ToggleWorldMap()
+    end)
+    if SK and SK.Button then pcall(SK.Button, world) end
+
+    dvGhost = CreateFrame("Frame", nil, UIParent)
+end
+
+local function OpenDungeonView()
+    if dvPanel and dvPanel:IsShown() then CloseDungeonView() return end
+    if not (Minimap and Minimap:GetWidth() > 0) then return end
+    BuildDungeonView()
+
+    -- The stand-in takes the minimap's place on screen, in UIParent's units.
+    local ratio = Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    dvGhost:ClearAllPoints()
+    dvGhost:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", Minimap:GetLeft() * ratio, Minimap:GetTop() * ratio)
+    dvGhost:SetSize(Minimap:GetWidth() * ratio, Minimap:GetHeight() * ratio)
+
+    local s = { points = {}, hidden = {}, width = Minimap:GetWidth(), height = Minimap:GetHeight(),
+                strata = Minimap:GetFrameStrata(), level = Minimap:GetFrameLevel(), zoom = Minimap:GetZoom(),
+                edgeShown = edge and edge:IsShown() }
+    for i = 1, Minimap:GetNumPoints() do s.points[i] = { Minimap:GetPoint(i) } end
+    s.followers = Followers()
+    Repoint(s.followers, Minimap, dvGhost)
+    -- Buttons parented to the map itself (the queue eye, other add-ons'
+    -- pins) would sit scattered over the big map.
+    for _, f in ipairs({ Minimap:GetChildren() }) do
+        if f.IsObjectType and f:IsObjectType("Button") and not (f.IsProtected and f:IsProtected()) then
+            s.hidden[#s.hidden + 1] = { frame = f, shown = f:IsShown() }
+            f:Hide()
+        end
+    end
+    if edge then edge:Hide() end
+    dvSaved = s
+    MM.dungeonOpen = true
+
+    local size = Settings().mmDungeonSize or 700
+    size = math.min(size, UIParent:GetHeight() - 120)
+    dvPanel:SetSize(size, size)
+    dvPanel.title:SetText(GetInstanceInfo() or GetRealZoneText() or "")
+    dvPanel:Show()
+
+    Minimap:ClearAllPoints()
+    Minimap:SetPoint("CENTER", dvPanel, "CENTER", 0, 0)
+    Minimap:SetSize(size / ratio, size / ratio)
+    Minimap:SetFrameStrata("DIALOG")
+    Minimap:SetFrameLevel(dvPanel:GetFrameLevel() + 2)
+    -- Zoomed right out; the zoom change also makes it redraw at the new size.
+    Minimap:SetZoom(1)
+    Minimap:SetZoom(0)
+end
+
+-- The world map key opens the view, only where it is wanted. An override
+-- binding is protected, so it changes out of combat only.
+function MM.UpdateDungeonKeys()
+    if InCombatLockdown() then return end
+    if not dvKeyOwner then
+        dvKeyOwner = CreateFrame("Button", "SquizzumablesDungeonViewKey", UIParent)
+        dvKeyOwner:SetSize(1, 1)
+        dvKeyOwner:EnableMouse(false)
+        dvKeyOwner:RegisterForClicks("AnyDown")
+        dvKeyOwner:SetScript("OnClick", function()
+            OpenDungeonView()
+        end)
+    end
+    local want = DungeonViewWanted()
+    if not want then CloseDungeonView() end
+    if want and dvKeysOn then
+        -- Already on. Re-bind only if the player moved the map key: a read
+        -- that comes back empty is our own override shadowing it, and
+        -- re-binding on that would answer our own UPDATE_BINDINGS forever.
+        local k1, k2 = GetBindingKey("TOGGLEWORLDMAP")
+        if not k1 and not k2 then return end
+        if ((k1 or "") .. "|" .. (k2 or "")) == dvKeysOn then return end
+    elseif not want and not dvKeysOn then
+        return
+    end
+    ClearOverrideBindings(dvKeyOwner)
+    dvKeysOn = nil
+    if want then
+        local k1, k2 = GetBindingKey("TOGGLEWORLDMAP")
+        for _, key in ipairs({ k1, k2 }) do
+            if key then SetOverrideBindingClick(dvKeyOwner, true, key, "SquizzumablesDungeonViewKey") end
+        end
+        dvKeysOn = (k1 or "") .. "|" .. (k2 or "")
+    end
+end
+
+do
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS",
+                         "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED" }) do
+        ev:RegisterEvent(e)
+    end
+    ev:SetScript("OnEvent", function() MM.UpdateDungeonKeys() end)
 end
 
 -- ============================================================================

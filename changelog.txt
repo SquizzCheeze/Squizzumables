@@ -3,6 +3,11 @@ Squizzumables Changelog
 
 V2.11
 
+- Minimap > Dungeon View: in a dungeon or raid with no map of its own
+  (every one on WoW Forever), your world map key can open the live minimap
+  large in the middle of the screen: the dungeon round you, your arrow and
+  your group, in combat too. The key or Escape puts it back; a World Map
+  button opens the ordinary map. Off by default; needs the restyled minimap.
 - Window skins: BugSack's window (the error list) is skinned too, with its
   own switch under Skins > Windows.
 - Fixed: "Cannot set tex coords when texture has mask" errors with the
