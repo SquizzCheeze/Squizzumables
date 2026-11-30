@@ -325,6 +325,17 @@ SK.Define("quest", function()
         local b = SK.Backdrop(chosen, "none")
         b:SetFrameLevel(chosen:GetFrameLevel() + 1)
         b:SetBackdropBorderColor(1, 1, 0)
+        -- Blizzard places it at (-8, 7) off the button, an offset meant for
+        -- its 256x64 glow; our edge goes round the button itself instead.
+        if QuestInfoItem_OnClick then
+            hooksecurefunc("QuestInfoItem_OnClick", function(btn)
+                if btn and btn.type == "choice" then
+                    chosen:ClearAllPoints()
+                    chosen:SetPoint("TOPLEFT", btn, "TOPLEFT", -1, 1)
+                    chosen:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 1, -1)
+                end
+            end)
+        end
     end
 
     -- The other rewards (experience, money, honour, a title...).
