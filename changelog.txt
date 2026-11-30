@@ -15,10 +15,10 @@ V2.13
   With Zygor Guides, the flight its route takes is ringed on the map and
   its route stays drawn, and Zygor's auto-flight and flight records keep
   working without errors.
-- WoW Forever: your flight paths on the world map. The flight points and
-  routes each character has been offered at a flight master are drawn on
-  the continent and zone maps, with a button at the map's bottom left to
-  hide them.
+- WoW Forever: your flight points on the world map. The flight points
+  each character has been offered at a flight master are drawn on the
+  continent and zone maps (routes between them optional), with a button at
+  the map's bottom left to hide them.
 
 V2.12 (2026-12-01)
 

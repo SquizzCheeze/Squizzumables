@@ -127,6 +127,9 @@ FM.SETTINGS = ns.Settings.Describe({
             { key = "fmWorldMap", type = "check", default = true, label = "Your Flight Paths on the World Map",
               tip = "The flight points and routes this character has been offered at a flight master, on the "
                 .. "continent and zone maps. Also a button on the world map.", apply = Refresh },
+            { key = "fmWorldMapLines", type = "check", default = false, label = "Routes Between Them",
+              tip = "Lines between the flight points on the world map. Off shows the points only.",
+              apply = Refresh },
         } },
     },
 })
@@ -1271,7 +1274,7 @@ local function DrawWorldMap()
                     end
                 end
             end
-            for edge in pairs(type(rec.edges) == "table" and rec.edges or {}) do
+            for edge in pairs(Settings().fmWorldMapLines and type(rec.edges) == "table" and rec.edges or {}) do
                 local a, b = edge:match("^(%d+):(%d+)$")
                 a, b = placed[tonumber(a)], placed[tonumber(b)]
                 if a and b and PassesFilter(a.faction) and PassesFilter(b.faction) then
