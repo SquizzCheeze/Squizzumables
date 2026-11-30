@@ -836,8 +836,10 @@ local function UpdateFilterButton()
     end
 end
 
-local function TitleButton(text, width)
-    local b = ns.CreateSQButton(win, text, width, 18)
+local function TitleButton(parent, text, width)
+    local b = ns.CreateSQButton(parent, text, width, 18)
+    -- Above the title bar, which takes the mouse for dragging.
+    b:SetFrameLevel(parent:GetFrameLevel() + 5)
     return b
 end
 
@@ -872,18 +874,18 @@ local function CreateWindow()
     ns.ApplyAccent(label, "text")
     win.Title = label
 
-    local close = TitleButton("X", 22)
+    local close = TitleButton(title, "X", 22)
     close:SetPoint("RIGHT", title, "RIGHT", -3, 0)
     close:SetScript("OnClick", function() win:Hide() end)
 
-    local options = TitleButton("Options", 70)
+    local options = TitleButton(title, "Options", 70)
     options:SetPoint("RIGHT", close, "LEFT", -4, 0)
     options:SetScript("OnClick", function()
         BH:CreateOptionsPanel()
         if BH.switchTab then BH.switchTab("flightmap") end
     end)
 
-    local blizz = TitleButton("Blizzard's Map", 110)
+    local blizz = TitleButton(title, "Blizzard's Map", 110)
     blizz:SetPoint("RIGHT", options, "LEFT", -4, 0)
     blizz:SetScript("OnClick", function() FM.UseBlizzard() end)
     blizz:HookScript("OnEnter", function(self)
@@ -893,7 +895,7 @@ local function CreateWindow()
     end)
     blizz:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
-    local filter = TitleButton("Show: All", 120)
+    local filter = TitleButton(title, "Show: All", 120)
     filter:SetPoint("RIGHT", blizz, "LEFT", -4, 0)
     filter:SetScript("OnClick", function()
         BH.settings.fmFilter = FILTER_NEXT[Settings().fmFilter or "all"] or "all"
@@ -1011,9 +1013,39 @@ function FM.UseBlizzard()
     if origShow then origShow() end
 end
 
+-- Zygor Guides (Forever): its taxi markers' TAXIMAP_OPENED handler assumes
+-- that when TaxiFrame isn't shown, retail's FlightMapFrame exists, and
+-- indexes it. Neither is true while our map is open, so it errored on every
+-- flight master. Its handler only reads the taxi map's texture for Blizzard's
+-- window, so with that window closed and no FlightMapFrame it has nothing to
+-- do: skip it then, and run it untouched otherwise. Handler swapped in its
+-- table (for markers made later) and on the markers that already exist.
+local zygorOrig, zygorWrap
+local function PatchZygor()
+    local zgv = _G.ZygorGuidesViewer
+    local fns = type(zgv) == "table" and type(zgv.Pointer) == "table" and zgv.Pointer.frame_taximap_functions
+    if type(fns) ~= "table" or type(fns.OnEvent) ~= "function" then return end
+    if not zygorWrap then
+        zygorOrig = fns.OnEvent
+        zygorWrap = function(self, event, ...)
+            if event == "TAXIMAP_OPENED" and not (TaxiFrame and TaxiFrame:IsShown()) and not _G.FlightMapFrame then
+                return
+            end
+            return zygorOrig(self, event, ...)
+        end
+    end
+    if fns.OnEvent == zygorOrig then fns.OnEvent = zygorWrap end
+    for i = 1, 500 do
+        local marker = _G["ZGVMarker" .. i .. "Taxi"]
+        if not marker then break end
+        if marker:GetScript("OnEvent") == zygorOrig then marker:SetScript("OnEvent", zygorWrap) end
+    end
+end
+
 local reported
 local function Open(...)
     if not Active() or InCombatLockdown() then return origShow(...) end
+    pcall(PatchZygor)
     local ok, shown = pcall(ShowOurs)
     if ok and shown then return end
     HideQuietly()
@@ -1241,6 +1273,9 @@ end
 
 function FM.Apply()
     InstallTaxiHook()
+    -- At login, before any flight master: the event can reach Zygor's
+    -- markers before ours opens the map.
+    pcall(PatchZygor)
     InstallWorldMap()
     if not Active() then
         if win and win:IsShown() then win:Hide() end
