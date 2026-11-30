@@ -853,6 +853,21 @@ local function Toast(frame)
         end
     end
     SK.Strip(frame, keep)
+    -- The glow and shine flash: their Alpha animations override SetAlpha(0),
+    -- so they are kept hidden instead.
+    for _, k in ipairs({ "glow", "shine", "Glow", "Shine" }) do
+        local t = frame[k]
+        if type(t) == "table" and t.IsObjectType and t:IsObjectType("Texture") then
+            t:Hide()
+            hooksecurefunc(t, "Show", t.Hide)
+        end
+    end
+    -- An achievement's points shield: the art goes, the number stays.
+    local shield = frame.Shield
+    if type(shield) == "table" and shield.GetRegions then SK.Strip(shield) end
+    -- "Achievement Unlocked" is black text, made for the parchment.
+    local unlocked = frame.Unlocked
+    if unlocked and unlocked.SetTextColor then unlocked:SetTextColor(1, 0.82, 0) end
     local b = SK.Backdrop(frame, "panel", 8, -8, -8, 8)
     SK.Shadow(b)
     for _, icon in ipairs(icons) do
