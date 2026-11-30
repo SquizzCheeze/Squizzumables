@@ -1303,6 +1303,12 @@ function Generic:UpdateConfig(config)
 	self.config = {}
 	-- merge the two configs
 	merge(self.config, config, DefaultConfig)
+	-- Squizzumables: merge() walks DefaultConfig's keys, and cooldownCount's
+	-- default is nil (not a key at all), so a caller's true/false was dropped
+	-- and the countdownForCooldowns CVar always decided. Copy it across.
+	if config and config.cooldownCount ~= nil then
+		self.config.cooldownCount = config.cooldownCount
+	end
 
 	if self.config.outOfRangeColoring == "button" or (oldconfig and oldconfig.outOfRangeColoring == "button") then
 		UpdateUsable(self)
