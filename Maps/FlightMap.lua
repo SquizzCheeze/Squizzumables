@@ -920,6 +920,14 @@ local function CreateWindow()
     scroll:ClearAllPoints()
     scroll:SetAllPoints(canvas)
     canvas.ScrollContainer = scroll
+    -- The canvas turns this on to swallow the mouse while it is locked
+    -- (EvaluateLockReasons, run from OnLoad). The world map's comes from its
+    -- XML; ours is an empty frame over the map, off unless locked.
+    local border = CreateFrame("Frame", nil, canvas)
+    border:SetAllPoints(canvas)
+    border:SetFrameLevel(scroll:GetFrameLevel() + 100)
+    border:EnableMouse(false)
+    canvas.BorderFrame = border
     canvas:OnLoad()
     canvas:SetScript("OnUpdate", canvas.OnUpdate)
     canvas:SetScript("OnShow", canvas.OnShow)
