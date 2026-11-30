@@ -12,6 +12,8 @@ V2.13
   Undiscovered and the other faction's flight points can be shown too,
   with a filter on the map's title bar. "Blizzard's Map" switches back for
   that flight master. Waits while Enhanced Flight Map Forever is loaded.
+  With the Flight Maps skin on (Skins), it wears the skin like Blizzard's
+  windows do.
   With Zygor Guides, the flight its route takes is ringed on the map and
   its route stays drawn, and Zygor's auto-flight and flight records keep
   working without errors.

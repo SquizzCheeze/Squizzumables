@@ -203,6 +203,12 @@ local function WindowActive(w)
     return s.skEnabled and s["sk_" .. w.key] ~= false and not ElvSkinOn(w.elv)
 end
 
+-- For our own windows that dress to match one of Blizzard's (the flight map).
+function SK.IsOn(key)
+    local w = byKey[key]
+    return w and WindowActive(w) and true or false
+end
+
 -- ============================================================================
 -- Colours and sizes
 -- ============================================================================

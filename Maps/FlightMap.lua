@@ -142,6 +142,15 @@ end
 -- Helpers
 -- ============================================================================
 
+-- Dressed like Blizzard's skinned windows while the Skins module's skin for
+-- them is on (Flight Maps, or World Map for the world map's button); our
+-- options look otherwise. Decided when each piece is made, so turning a
+-- skin on or off shows after a /reload, as the Skins module's own do.
+local function SkinOn(key)
+    local SK = ns.Skins
+    return SK and SK.IsOn and SK.IsOn(key) or false
+end
+
 local function ValidXY(x, y)
     return type(x) == "number" and type(y) == "number" and x == x and y == y
         and x >= 0 and x <= 1 and y >= 0 and y <= 1
@@ -591,7 +600,12 @@ local function GetBar()
         self:StopMovingOrSizing()
         SaveBarPos()
     end)
-    ns.ApplySQBackdrop(bar, SQ_COLORS.panelSolid, SQ_COLORS.border)
+    if SkinOn("taxi") then
+        ns.Skins.Backdrop(bar, "panel")
+        ns.Skins.Shadow(bar)
+    else
+        ns.ApplySQBackdrop(bar, SQ_COLORS.panelSolid, SQ_COLORS.border)
+    end
     local fill = CreateFrame("StatusBar", nil, bar)
     fill:SetPoint("TOPLEFT", 1, -1)
     fill:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -910,7 +924,22 @@ local function UpdateFilterButton()
 end
 
 local function TitleButton(parent, text, width)
-    local b = ns.CreateSQButton(parent, text, width, 18)
+    local b
+    if SkinOn("taxi") then
+        b = CreateFrame("Button", nil, parent)
+        b:SetSize(width, 18)
+        b:SetNormalFontObject("GameFontNormalSmall")
+        b:SetHighlightFontObject("GameFontHighlightSmall")
+        b:SetText(text)
+        if text == "X" then
+            b:SetText("")
+            ns.Skins.Close(b, 12)
+        else
+            ns.Skins.Button(b, 0, 0, 0, 0)
+        end
+    else
+        b = ns.CreateSQButton(parent, text, width, 18)
+    end
     -- Above the title bar, which takes the mouse for dragging.
     b:SetFrameLevel(parent:GetFrameLevel() + 5)
     return b
@@ -925,7 +954,13 @@ local function CreateWindow()
     win:SetMovable(true)
     win:SetClampedToScreen(true)
     win:EnableMouse(true)
-    ns.ApplySQBackdrop(win, SQ_COLORS.bg, SQ_COLORS.border)
+    local skinned = SkinOn("taxi")
+    if skinned then
+        ns.Skins.Backdrop(win, "panel")
+        ns.Skins.Shadow(win)
+    else
+        ns.ApplySQBackdrop(win, SQ_COLORS.bg, SQ_COLORS.border)
+    end
 
     local title = CreateFrame("Frame", nil, win)
     title:SetPoint("TOPLEFT", 1, -1)
@@ -944,7 +979,11 @@ local function CreateWindow()
     local label = title:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     label:SetPoint("LEFT", 8, 0)
     label:SetText(FLIGHT_MAP or "Flight Map")
-    ns.ApplyAccent(label, "text")
+    if skinned then
+        tbg:Hide() -- the panel shows through, as on Blizzard's skinned windows
+    else
+        ns.ApplyAccent(label, "text")
+    end
     win.Title = label
 
     local close = TitleButton(title, "X", 22)
@@ -1351,7 +1390,11 @@ local function InstallWorldMap()
     wmToggle:SetSize(26, 26)
     wmToggle:SetPoint("BOTTOMLEFT", map.ScrollContainer, "BOTTOMLEFT", 6, 6)
     wmToggle:SetFrameLevel(map.ScrollContainer:GetFrameLevel() + 2000)
-    ns.ApplySQBackdrop(wmToggle, SQ_COLORS.panelSolid, SQ_COLORS.border)
+    if SkinOn("worldmap") then
+        ns.Skins.Backdrop(wmToggle, "button")
+    else
+        ns.ApplySQBackdrop(wmToggle, SQ_COLORS.panelSolid, SQ_COLORS.border)
+    end
     wmToggle.Icon = wmToggle:CreateTexture(nil, "ARTWORK")
     wmToggle.Icon:SetPoint("TOPLEFT", 3, -3)
     wmToggle.Icon:SetPoint("BOTTOMRIGHT", -3, 3)
@@ -1373,6 +1416,8 @@ local function InstallWorldMap()
         GameTooltip:Show()
     end)
     wmToggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- After the scripts above: SetScript drops hooks.
+    if ns.Skins.GetBackdrop(wmToggle) then ns.Skins.Hover(wmToggle) end
     wmToggle:Hide()
     DrawWorldMap()
 end
