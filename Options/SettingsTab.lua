@@ -110,6 +110,7 @@ StaticPopupDialogs["SQUIZZUMABLES_DELETE_PROFILE"] = {
             if BH.ApplyMinimapButtons then BH:ApplyMinimapButtons() end
             if BH.ApplyWorldMap then BH:ApplyWorldMap() end
             if BH.ApplyWaypoints then BH:ApplyWaypoints() end
+            if BH.ApplyFlightMap then BH:ApplyFlightMap() end
             if BH.ApplyEventTracker then BH:ApplyEventTracker() end
             if BH.ApplyObjectiveTracker then BH:ApplyObjectiveTracker() end
             if BH.ApplyQuestExtras then BH:ApplyQuestExtras() end
@@ -681,6 +682,7 @@ function BH:BuildSettingsTab(parent)
         if BH.ApplyMinimapButtons then BH:ApplyMinimapButtons() end
         if BH.ApplyWorldMap then BH:ApplyWorldMap() end
         if BH.ApplyWaypoints then BH:ApplyWaypoints() end
+        if BH.ApplyFlightMap then BH:ApplyFlightMap() end
         if BH.ApplyEventTracker then BH:ApplyEventTracker() end
         if BH.ApplyObjectiveTracker then BH:ApplyObjectiveTracker() end
         if BH.ApplyQuestExtras then BH:ApplyQuestExtras() end

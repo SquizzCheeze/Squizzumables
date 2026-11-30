@@ -675,6 +675,7 @@ function BH:SwitchToProfile(profileName)
     if self.ApplyMinimapButtons then self:ApplyMinimapButtons() end
     if self.ApplyWorldMap then self:ApplyWorldMap() end
     if self.ApplyWaypoints then self:ApplyWaypoints() end
+    if self.ApplyFlightMap then self:ApplyFlightMap() end
     if self.ApplyEventTracker then self:ApplyEventTracker() end
     if self.ApplyObjectiveTracker then self:ApplyObjectiveTracker() end
     if self.ApplyQuestExtras then self:ApplyQuestExtras() end
@@ -784,6 +785,7 @@ function BH:OnSpecChanged()
     if self.ApplyMinimapButtons then self:ApplyMinimapButtons() end
     if self.ApplyWorldMap then self:ApplyWorldMap() end
     if self.ApplyWaypoints then self:ApplyWaypoints() end
+    if self.ApplyFlightMap then self:ApplyFlightMap() end
     if self.ApplyEventTracker then self:ApplyEventTracker() end
     if self.ApplyObjectiveTracker then self:ApplyObjectiveTracker() end
     if self.ApplyQuestExtras then self:ApplyQuestExtras() end
@@ -1573,6 +1575,8 @@ function BH:CreateOptionsPanel(noShow)
               subtitle = "Scale, fading, coordinates and unexplored areas" },
             { key = "waypoints",  label = "Map Pins",         field = "waypointsTab",     build = "BuildWaypointsTab",
               subtitle = "The pin arrow, its distance, and /way" },
+            { key = "flightmap",  label = "Flight Map",       field = "flightMapTab",     build = "BuildFlightMapTab",
+              subtitle = "A bigger flight map, flight times, and your routes on the world map", foreverOnly = true },
             { key = "events",     label = "World Events",     field = "eventTrackerTab",  build = "BuildEventTrackerTab",
               subtitle = "Events going on now and coming up, from the game's own list" },
             { key = "objtracker", label = "Objective Tracker", field = "objectiveTrackerTab", build = "BuildObjectiveTrackerTab",
@@ -1595,7 +1599,7 @@ function BH:CreateOptionsPanel(noShow)
     -- lean on something an earlier one set up, and the sidebar's order is no
     -- reason to find out. Consumables follows, as it always did.
     local BUILD_ORDER = { "settings", "raidtools", "reminders", "cdm", "cdmcustom", "sounds",
-        "classbuffs", "callouts", "kel", "cursor", "items", "rotation", "datatexts", "itembars", "actionbars", "chat", "tweaks", "bufframe", "tooltip", "minimap", "minimapbuttons", "worldmap", "waypoints", "events", "objtracker", "questextras", "skins" }
+        "classbuffs", "callouts", "kel", "cursor", "items", "rotation", "datatexts", "itembars", "actionbars", "chat", "tweaks", "bufframe", "tooltip", "minimap", "minimapbuttons", "worldmap", "waypoints", "flightmap", "events", "objtracker", "questextras", "skins" }
 
     -- Build a page with ns.Rows.currentPage set, so every option widget it
     -- creates is indexed against it -- that is what lets a search result say
@@ -1622,7 +1626,8 @@ function BH:CreateOptionsPanel(noShow)
         local pages = {}
         for _, page in ipairs(group.pages) do
             local kind = page.preview
-            pages[#pages + 1] = {
+            -- foreverOnly: a page for something only WoW Forever has.
+            if not page.foreverOnly or BH.IS_FOREVER then pages[#pages + 1] = {
                 key = page.key, label = page.label, subtitle = page.subtitle,
                 layout = "fill",
                 build = Builder(page),
@@ -1635,7 +1640,7 @@ function BH:CreateOptionsPanel(noShow)
                     end
                 end or nil,
                 previewTitle = false, -- PreviewColumn draws its own heading
-            }
+            } end
         end
         groups[#groups + 1] = { label = group.group, pages = pages }
     end
@@ -2092,6 +2097,7 @@ function BH:SetUnlockMode(on, keepPanel, quiet)
     if self.ApplyMinimapButtons then self:ApplyMinimapButtons() end
     if self.ApplyWorldMap then self:ApplyWorldMap() end
     if self.ApplyWaypoints then self:ApplyWaypoints() end
+    if self.ApplyFlightMap then self:ApplyFlightMap() end
     if self.ApplyEventTracker then self:ApplyEventTracker() end
     if self.ApplyObjectiveTracker then self:ApplyObjectiveTracker() end
     if self.ApplyQuestExtras then self:ApplyQuestExtras() end

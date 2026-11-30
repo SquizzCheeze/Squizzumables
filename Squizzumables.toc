@@ -78,6 +78,7 @@ Maps\RevealData_Forever.lua
 Maps\ZoneLevels_Forever.lua
 Maps\WorldMap.lua
 Maps\Waypoints.lua
+Maps\FlightMap.lua
 Maps\EventTracker.lua
 Quest\ObjectiveTracker.lua
 Quest\AchievementTracker.lua

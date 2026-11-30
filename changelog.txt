@@ -1,6 +1,22 @@
 Squizzumables Changelog
 =======================
 
+V2.13
+
+- WoW Forever: a bigger flight map (Options > Flight Map). The flight
+  master's map opens in a window you can resize, move, zoom and drag, on
+  the continent's own map art. Flight points show in their faction's
+  colour, and hovering one draws the whole route there. The tooltip gives
+  the flight time: estimated (~) until you have flown that route, then the
+  time it really took. A bar counts the flight down while you fly.
+  Undiscovered and the other faction's flight points can be shown too,
+  with a filter on the map's title bar. "Blizzard's Map" switches back for
+  that flight master. Waits while Enhanced Flight Map Forever is loaded.
+- WoW Forever: your flight paths on the world map. The flight points and
+  routes each character has been offered at a flight master are drawn on
+  the continent and zone maps, with a button at the map's bottom left to
+  hide them.
+
 V2.12 (2026-12-01)
 
 - Ready for patch 12.1.7.
