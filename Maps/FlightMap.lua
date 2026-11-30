@@ -701,6 +701,36 @@ local function PinSize(node)
 end
 
 local distantPins = {} -- [slot] = pin, kept hidden until a hovered route passes through
+local zygorSlot          -- the slot Zygor's route flies to, while our map is open
+
+-- Zygor Guides' destination: the flight its current route ends with, the
+-- same node its own taxi highlight looks for (taxiFinal), and only when its
+-- "highlight taxi" option is on and its guide isn't hidden, as it checks.
+local function ZygorDestinationID()
+    local zgv = _G.ZygorGuidesViewer
+    local profile = type(zgv) == "table" and zgv.db and zgv.db.profile
+    if type(profile) ~= "table" or not profile.highlighttaxi then return end
+    local rover = LibStub and LibStub("LibRover-1.0", true)
+    local results = rover and rover.RESULTS
+    if type(results) ~= "table" then return end
+    local way = rover.extradata and rover.extradata.waypoint
+    if not profile.enable_viewer and type(way) == "table" and way.type == "way" then return end
+    for _, node in ipairs(results) do
+        if type(node) == "table" and node.type == "taxi" and node.taxiFinal and node.taxinodeID then
+            return node.taxinodeID
+        end
+    end
+end
+
+local function RouteTo(slot, thickness, r, g, b, a)
+    for hop = 1, GetNumRoutes(slot) do
+        local sa, sb = TaxiGetNodeSlot(slot, hop, true), TaxiGetNodeSlot(slot, hop, false)
+        local na, nb = session.bySlot[sa], session.bySlot[sb]
+        if na and nb then layer:AddLine(na.x, na.y, nb.x, nb.y, thickness, r, g, b, a) end
+        if distantPins[sa] then distantPins[sa]:Show() end
+        if distantPins[sb] then distantPins[sb]:Show() end
+    end
+end
 
 -- Lines only. Hovering never hides or re-creates a pin: hiding the pin under
 -- the cursor fires its OnLeave, which would redraw again.
@@ -716,16 +746,35 @@ local function DrawLines()
         end
     end
     for _, pin in pairs(distantPins) do pin:Hide() end
+    -- Zygor's route stays drawn; a hovered one goes over it.
+    if zygorSlot then RouteTo(zygorSlot, 4, 0.3, 0.95, 0.45, 0.95) end
     local node = hovered and hovered.node
     if node and node.slot and node.kind == "REACHABLE" then
-        for hop = 1, GetNumRoutes(node.slot) do
-            local sa, sb = TaxiGetNodeSlot(node.slot, hop, true), TaxiGetNodeSlot(node.slot, hop, false)
-            local a, b = session.bySlot[sa], session.bySlot[sb]
-            if a and b then layer:AddLine(a.x, a.y, b.x, b.y, 4, 1, 0.78, 0.15, 0.95) end
-            if distantPins[sa] then distantPins[sa]:Show() end
-            if distantPins[sb] then distantPins[sb]:Show() end
-        end
+        RouteTo(node.slot, 4, 1, 0.78, 0.15, 0.95)
     end
+end
+
+-- A pulsing ring round Zygor's destination.
+local function ZygorRing(pin, on)
+    if not pin.Ring then
+        if not on then return end
+        local ring = pin:CreateTexture(nil, "BACKGROUND")
+        ring:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        ring:SetBlendMode("ADD")
+        ring:SetVertexColor(0.3, 1, 0.45)
+        ring:SetPoint("CENTER")
+        local pulse = ring:CreateAnimationGroup()
+        pulse:SetLooping("BOUNCE")
+        local fade = pulse:CreateAnimation("Alpha")
+        fade:SetFromAlpha(1)
+        fade:SetToAlpha(0.35)
+        fade:SetDuration(0.7)
+        pin.Ring, pin.RingPulse = ring, pulse
+    end
+    local size = pin:GetWidth() * 2.6
+    pin.Ring:SetSize(size, size)
+    pin.Ring:SetShown(on)
+    if on then pin.RingPulse:Play() else pin.RingPulse:Stop() end
 end
 
 local function PinEnter(pin)
@@ -736,6 +785,7 @@ local function PinEnter(pin)
     GameTooltip:AddLine(node.name or "?", 1, 1, 1, true)
     FactionLine(node)
     if node.kind == "REACHABLE" then
+        if node.slot == zygorSlot then GameTooltip:AddLine("Zygor's route flies here", 0.3, 1, 0.45) end
         GameTooltip_AddMoneyLine(GameTooltip, TaxiNodeCost(node.slot))
         AddTimeLine(node.slot)
         GameTooltip:AddLine("Click to fly here", 0.55, 0.55, 0.58)
@@ -785,14 +835,23 @@ local function Draw()
     hovered = nil
     layer:Clear()
     wipe(distantPins)
+    zygorSlot = nil
+    local ok, zygorID = pcall(ZygorDestinationID)
+    if ok and zygorID then
+        for _, node in ipairs(session.nodes) do
+            if node.nodeID == zygorID and node.slot and node.kind == "REACHABLE" then zygorSlot = node.slot end
+        end
+    end
     -- Information-only points first, so live ones draw over them.
     for pass = 1, 2 do
         for _, node in ipairs(session.nodes) do
             local distant = node.kind == "DISTANT"
-            if (pass == 1) == (node.info == true) and (distant or Visible(node)) then
+            local zygor = zygorSlot ~= nil and node.slot == zygorSlot
+            if (pass == 1) == (node.info == true) and (distant or zygor or Visible(node)) then
                 local pin = layer:AddPin(node, PinSize(node), SetupFlightPin)
                 pin.Icon:SetTexture(PinTexture(node))
                 TintPin(pin, false)
+                ZygorRing(pin, zygor)
                 if distant then
                     distantPins[node.slot] = pin
                     pin:Hide()
@@ -1043,9 +1102,31 @@ local function EnsureTaxiButtons()
     NUM_TAXI_BUTTONS = n
 end
 
+--
+-- Its LibTaxi reads the flight master's slots (for its flight times and
+-- route records) only while TaxiFrame or FlightMapFrame shows, and its
+-- TakeTaxiNode hook then indexes the nil it got. The slots come from the
+-- taxi API, not from the window, so while a flight master is open with
+-- neither window up, it is given what it would have read from TaxiFrame.
+local zygorSlots
+local function PatchZygorTaxi(zgv)
+    local lib = zgv.LibTaxi
+    local adapter = type(lib) == "table" and lib.TaxiMapAdapter
+    local fromTaxiFrame = type(lib) == "table" and lib.HooksForTaxiFrame
+    if zygorSlots or type(adapter) ~= "table" or type(adapter.GetLastSlotsData) ~= "function"
+        or type(fromTaxiFrame) ~= "table" or type(fromTaxiFrame.GetLastSlotsData) ~= "function" then return end
+    zygorSlots = adapter.GetLastSlotsData
+    adapter.GetLastSlotsData = function(self, ...)
+        local data = zygorSlots(self, ...)
+        if data == nil and NumTaxiNodes() > 0 then data = fromTaxiFrame:GetLastSlotsData() end
+        return data or {}
+    end
+end
+
 local zygorOrig, zygorWrap, zygorHighlight
 local function PatchZygor()
     local zgv = _G.ZygorGuidesViewer
+    if type(zgv) == "table" then pcall(PatchZygorTaxi, zgv) end
     local pointer = type(zgv) == "table" and type(zgv.Pointer) == "table" and zgv.Pointer
     if pointer and type(pointer.HighlightTaxiDestination) == "function" and not zygorHighlight then
         zygorHighlight = pointer.HighlightTaxiDestination
