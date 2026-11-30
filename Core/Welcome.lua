@@ -21,6 +21,11 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
+    ["2.12"] = {
+        "Ready for patch 12.1.7.",
+        "Action bars: the Cooldown Numbers setting now applies, so countdowns show on WoW Forever too.",
+        "Skins: the chosen quest reward's edge sits round the reward, and toasts lose the last of Blizzard's art.",
+    },
     ["2.11"] = {
         "Minimap > Dungeon View: in dungeons with no map (all of them on WoW Forever), your map key can open the live minimap large in the middle of the screen. Off by default.",
         "World Map (WoW Forever): zones show their level range and the fishing skill they need when you hover them, coloured for you.",

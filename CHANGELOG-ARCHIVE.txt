@@ -8,6 +8,24 @@ history as its release notes. Older sections move here instead of being
 deleted: many carry root-cause writeups worth grepping before assuming a bug
 is fresh. This file is in the .pkgmeta ignore list, so it never ships.
 
+V2.11 (2026-11-29)
+
+- Minimap > Dungeon View: in a dungeon or raid with no map of its own
+  (every one on WoW Forever), your world map key can open the live minimap
+  large in the middle of the screen: the dungeon round you, your arrow and
+  your group, in combat too. The key or Escape puts it back; a World Map
+  button opens the ordinary map. Off by default; needs the restyled minimap.
+- World Map (WoW Forever): hover a zone on a continent map to see its level
+  range after the name, coloured for your level the way quests are, and the
+  fishing skill it needs underneath, coloured for yours. Forever's game data
+  has neither, so the numbers are our own (the classic ones). Under World
+  Map > Zone Levels, both on.
+- Window skins: BugSack's window (the error list) is skinned too, with its
+  own switch under Skins > Windows.
+- Fixed: "Cannot set tex coords when texture has mask" errors with the
+  Alerts skin on, when a toast with a round icon appeared (recipe learned).
+  Round icons are left as they are.
+
 V2.10 (2026-11-28)
 
 - Fixed: with Short Channel Names on, leaving or joining a channel said
