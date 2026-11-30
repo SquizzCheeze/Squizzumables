@@ -21,6 +21,11 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
+    ["2.13"] = {
+        "WoW Forever: a bigger flight map you can resize, zoom and drag, with flight times, a flight timer bar, and undiscovered and the other faction's flight points (Options > Flight Map).",
+        "WoW Forever: your flight points on the world map.",
+        "Works alongside Zygor Guides: its flight destination is ringed on the map.",
+    },
     ["2.12"] = {
         "Ready for patch 12.1.7.",
         "Action bars: the Cooldown Numbers setting now applies, so countdowns show on WoW Forever too.",
