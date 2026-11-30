@@ -1020,10 +1020,41 @@ end
 -- window, so with that window closed and no FlightMapFrame it has nothing to
 -- do: skip it then, and run it untouched otherwise. Handler swapped in its
 -- table (for markers made later) and on the markers that already exist.
-local zygorOrig, zygorWrap
+--
+-- Its taxi highlight (Pointer:HighlightTaxiDestination, which also runs its
+-- "take the flight automatically" option) points at Blizzard's
+-- TaxiButton<slot>, which TaxiFrame_OnShow creates the first time the small
+-- window opens -- never, with ours. Those buttons are made here the way
+-- TaxiFrame_OnShow makes them (same names, template, parent and IDs, and
+-- NUM_TAXI_BUTTONS raised so Blizzard reuses rather than re-creates them),
+-- left hidden: Zygor's marker on them sits in the closed TaxiFrame, and its
+-- auto-flight works as before.
+local function EnsureTaxiButtons()
+    if not (TaxiRouteMap and type(NUM_TAXI_BUTTONS) == "number") then return end
+    local n = NumTaxiNodes()
+    if n <= NUM_TAXI_BUTTONS then return end
+    for i = NUM_TAXI_BUTTONS + 1, n do
+        if not _G["TaxiButton" .. i] then
+            local b = CreateFrame("Button", "TaxiButton" .. i, TaxiRouteMap, "TaxiButtonTemplate")
+            b:SetID(i)
+            b:Hide()
+        end
+    end
+    NUM_TAXI_BUTTONS = n
+end
+
+local zygorOrig, zygorWrap, zygorHighlight
 local function PatchZygor()
     local zgv = _G.ZygorGuidesViewer
-    local fns = type(zgv) == "table" and type(zgv.Pointer) == "table" and zgv.Pointer.frame_taximap_functions
+    local pointer = type(zgv) == "table" and type(zgv.Pointer) == "table" and zgv.Pointer
+    if pointer and type(pointer.HighlightTaxiDestination) == "function" and not zygorHighlight then
+        zygorHighlight = pointer.HighlightTaxiDestination
+        pointer.HighlightTaxiDestination = function(...)
+            if not (TaxiFrame and TaxiFrame:IsShown()) then pcall(EnsureTaxiButtons) end
+            return zygorHighlight(...)
+        end
+    end
+    local fns = pointer and pointer.frame_taximap_functions
     if type(fns) ~= "table" or type(fns.OnEvent) ~= "function" then return end
     if not zygorWrap then
         zygorOrig = fns.OnEvent
