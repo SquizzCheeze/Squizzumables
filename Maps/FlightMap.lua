@@ -796,6 +796,8 @@ local function PinEnter(pin)
         DrawLines()
     elseif node.kind == "CURRENT" then
         GameTooltip:AddLine(TAXINODEYOUAREHERE or "You are here", 0.3, 1, 0.3, true)
+    elseif node.kind == "DISTANT" and not node.known then
+        GameTooltip:AddLine("Not discovered", 1, 0.45, 0.3, true)
     elseif node.kind == "DISTANT" then
         GameTooltip:AddLine("On the way", 0.9, 0.9, 0.9, true)
     elseif node.info and IsOpposing(node.faction) then
@@ -845,17 +847,26 @@ local function Draw()
             if node.nodeID == zygorID and node.slot and node.kind == "REACHABLE" then zygorSlot = node.slot end
         end
     end
+    local knownHere = KnownOn(session.mapID)
     -- Information-only points first, so live ones draw over them.
     for pass = 1, 2 do
         for _, node in ipairs(session.nodes) do
             local distant = node.kind == "DISTANT"
             local zygor = zygorSlot ~= nil and node.slot == zygorSlot
+            -- The flight master lists a point you can't fly to as DISTANT, the
+            -- undiscovered ones included, and the catalog doesn't add those
+            -- again since they matched a slot. One this character has never
+            -- been offered is shown greyed like the other undiscovered points
+            -- while that option is on; the rest only on a hovered route.
+            local undiscovered = distant and not node.known
+                and not (node.nodeID and knownHere[node.nodeID])
+                and Settings().fmUndiscovered and not IsOpposing(node.faction) and PassesFilter(node.faction)
             if (pass == 1) == (node.info == true) and (distant or zygor or Visible(node)) then
-                local pin = layer:AddPin(node, PinSize(node), SetupFlightPin)
-                pin.Icon:SetTexture(PinTexture(node))
+                local pin = layer:AddPin(node, undiscovered and 18 or PinSize(node), SetupFlightPin)
+                pin.Icon:SetTexture(undiscovered and "Interface\\TaxiFrame\\UI-Taxi-Icon-White" or PinTexture(node))
                 TintPin(pin, false)
                 ZygorRing(pin, zygor)
-                if distant then
+                if distant and not undiscovered then
                     distantPins[node.slot] = pin
                     pin:Hide()
                 end
