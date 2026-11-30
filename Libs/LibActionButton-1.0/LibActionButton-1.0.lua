@@ -2213,6 +2213,15 @@ if Feat_CooldownDurationObject then
 		cooldown:SetCooldownFromDurationObject(durationObject)
 	end
 
+	local function SetOrClearCooldownTimes(cooldown, shouldShow, start, duration, modRate)
+		if not cooldown then return end
+		if not shouldShow or not start or not duration then
+			cooldown:Clear()
+			return
+		end
+		cooldown:SetCooldown(start, duration, modRate)
+	end
+
 	function UpdateCooldown(self)
 		local cooldownInfo = self:GetCooldownInfo() or defaultCooldownInfo
 		local chargeInfo = self:GetChargeInfo() or defaultChargeInfo
@@ -2222,6 +2231,16 @@ if Feat_CooldownDurationObject then
 		local showLoC = locInfo.isActive and self.config.lossOfControlCooldown
 		local showCharge = not locShouldReplaceCooldown and chargeInfo.isActive
 		local showNormal = not locShouldReplaceCooldown and cooldownInfo.isActive
+
+		-- Squizzumables: on WoW Forever a cooldown started from a duration
+		-- object shows no countdown numbers, so start it from the times the
+		-- way Blizzard's own Forever action buttons do (ActionButton_ApplyCooldown).
+		if WoWForever then
+			SetOrClearCooldownTimes(self.cooldown, showNormal, cooldownInfo.startTime, cooldownInfo.duration, cooldownInfo.modRate)
+			SetOrClearCooldownTimes(self.chargeCooldown, showCharge, chargeInfo.cooldownStartTime, chargeInfo.cooldownDuration, chargeInfo.chargeModRate)
+			SetOrClearCooldownTimes(self.lossOfControlCooldown, showLoC, locInfo.startTime, locInfo.duration, locInfo.modRate)
+			return
+		end
 
 		SetOrClearCooldown(self.cooldown, showNormal, self:GetCooldownDuration())
 		SetOrClearCooldown(self.chargeCooldown, showCharge, self:GetChargeDuration())
