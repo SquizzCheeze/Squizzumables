@@ -1,6 +1,14 @@
 Squizzumables Changelog
 =======================
 
+V2.14
+
+- WoW Forever flight map: estimated flight times are now close to the real
+  thing. They were worked out from the straight line between flight points
+  and ran 20-40% short; they now follow the length of Blizzard's own path
+  for each leg (taxis fly 30 yards a second along it). A route you have
+  flown still shows the time it really took.
+
 V2.13 (2026-12-01)
 
 - WoW Forever: a bigger flight map (Options > Flight Map). The flight

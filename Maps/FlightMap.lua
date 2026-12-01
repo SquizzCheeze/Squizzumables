@@ -66,7 +66,11 @@ end
 local MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH = 700, 1800, 1000
 local TITLE_H = 26
 local MAX_ZOOM = 4          -- times the whole-continent view
-local TAXI_SPEED = 32       -- yards a second, for estimates only
+-- Yards a second along the real path (FlightPaths_Forever.lua), measured in
+-- game. A hop missing from that table falls back to the straight line times
+-- PATH_DETOUR, the real paths' typical excess over it.
+local TAXI_SPEED = 30
+local PATH_DETOUR = 1.25
 
 local FILTER_ITEMS = {
     { text = "All Flight Points", value = "all" },
@@ -550,9 +554,15 @@ local function Route(slot)
         if hop == 1 then ids[1] = a.nodeID end
         ids[#ids + 1] = b.nodeID
         prev = b
-        if estimate and type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
+        local yards = ns.FlightPathYards and ns.FlightPathYards[a.nodeID]
+        yards = yards and yards[b.nodeID]
+        if not estimate then
+            -- already unknown
+        elseif yards then
+            estimate = estimate + yards / TAXI_SPEED
+        elseif type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
             local dx, dy = (b.x - a.x) * w, (b.y - a.y) * h
-            estimate = estimate + math.sqrt(dx * dx + dy * dy) / TAXI_SPEED
+            estimate = estimate + math.sqrt(dx * dx + dy * dy) * PATH_DETOUR / TAXI_SPEED
         else
             estimate = nil
         end
