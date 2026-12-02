@@ -9,6 +9,9 @@ V2.14
   for each leg (taxis fly 30 yards a second along it). A route you have
   flown still shows the time it really took.
 
+- Objective Tracker skin: Blizzard's header art no longer shows behind the
+  section headers on retail.
+
 V2.13 (2026-12-01)
 
 - WoW Forever: a bigger flight map (Options > Flight Map). The flight

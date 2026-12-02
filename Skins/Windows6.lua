@@ -1824,9 +1824,29 @@ local function TrackerCollapsed(header, collapsed)
     if btn and plusMarks[btn] then plusMarks[btn]:SetShown(collapsed and true or false) end
 end
 
+-- Alpha 0 alone did not last on retail: the art was back behind otherwise
+-- skinned headers (user screenshot 2026-12-02, cause not found; nothing in
+-- Blizzard's 12.1.7 tracker touches it). So the picture goes too, and comes
+-- off again whoever sets it.
+local function HideHeaderArt(tex)
+    if not tex then return end
+    local busy
+    local function Clear()
+        if busy then return end
+        busy = true
+        tex:SetTexture(nil)
+        tex:SetAlpha(0)
+        busy = false
+    end
+    hooksecurefunc(tex, "SetAtlas", Clear)
+    hooksecurefunc(tex, "SetTexture", Clear)
+    hooksecurefunc(tex, "SetAlpha", Clear)
+    Clear()
+end
+
 local function TrackerHeader(header, collapsed)
     if not header or not SK.Once(header) then return end
-    if header.Background then header.Background:SetAlpha(0) end
+    HideHeaderArt(header.Background)
     PlusMinus(header.MinimizeButton)
     if header.SetCollapsed then hooksecurefunc(header, "SetCollapsed", TrackerCollapsed) end
     TrackerCollapsed(header, collapsed)
