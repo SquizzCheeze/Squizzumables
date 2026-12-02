@@ -74,7 +74,7 @@ local function IsBuiltIn(name)
     local info = BH.classBuffs and BH.classBuffs[PlayerClass()]
     if not info then return false end
     for _, entry in ipairs(info.auras or (info.spellID and { info }) or info) do
-        if entry.spellID and C_Spell.GetSpellName(entry.spellID) == name then return true end
+        if entry.spellID and C_Spell.GetSpellName(entry.spellID) == name then return true, entry.spellID end
     end
     return false
 end
@@ -109,7 +109,7 @@ function CCB.Add(text, who)
     -- Missing only, unless they ask otherwise: the usual 30 minutes would keep a
     -- button up the whole time for a buff that only lasts ten.
     BH:SetMinDuration(ids[1], 0)
-    BH.disabled[ids[1]] = nil
+    BH.disabled[ids[1]] = false
     BH:SaveSettings()
     BH:UpdateButtons()
     return true
@@ -180,7 +180,10 @@ function CCB.Collect(id, spellIDsThisPass)
     for _, entry in ipairs(CCB.Entries()) do
         local spellID = entry.spellID
         local icon = BH.GetSpellIcon(spellID)
-        if icon and BH:IsEnabled(spellID) and IsKnown(spellID) then
+        -- Added before the built-in list had it: one button, not two.
+        local builtIn, builtInID = IsBuiltIn(C_Spell.GetSpellName(spellID))
+        local doubled = builtIn and BH:IsEnabled(builtInID)
+        if icon and not doubled and BH:IsEnabled(spellID) and IsKnown(spellID) then
             if entry.who == "self" then
                 if not UnitIsDeadOrGhost("player") then
                     local has, expiration = HasBuff("player", entry.ids)

@@ -23,6 +23,7 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 local RELEASE_NOTES = {
     ["2.15"] = {
         "WoW Forever: add your own class buffs by spell ID (Class Buffs > Your Own Buffs).",
+        "WoW Forever Mages: Frost, Ice and Mage Armor reminders, and Dampen Magic (off until ticked).",
     },
     ["2.14"] = {
         "WoW Forever flight map: estimated flight times now follow the real flight paths.",

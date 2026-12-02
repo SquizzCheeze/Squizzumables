@@ -9,6 +9,10 @@ V2.15
   and minimum time. Any rank's ID works. More IDs after a comma also count as
   having the buff, such as a group version.
 
+- WoW Forever Mages: Frost, Ice and Mage Armor are class buffs. While none is
+  up, each one you know gets a button (Ice Armor takes Frost Armor's place).
+  Dampen Magic is there too, off until you tick it.
+
 V2.14 (2026-12-02)
 
 - WoW Forever flight map: estimated flight times are now close to the real

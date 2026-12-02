@@ -472,9 +472,9 @@ function BH:CollectClassBuffButtons(id, addedItems, class, classBuff_spellIDs_th
                 end
             end
 
-            -- Hunter aspects (Forever): only one can be up at a time, so while
+            -- Hunter aspects and Mage armors (Forever): only one can be up at a time, so while
             -- none is, every known, enabled aspect gets a button and the player
-            -- picks. Any rank of any aspect counts as up.
+            -- picks. Any rank of any of them counts as up.
             do
                 local aspects, upIDs = {}, {}
                 for _, buffInfo in ipairs(buffList) do
@@ -487,7 +487,8 @@ function BH:CollectClassBuffButtons(id, addedItems, class, classBuff_spellIDs_th
                 end
                 if #aspects > 0 and not UnitIsDeadOrGhost("player") and not UnitHasBuff("player", upIDs) then
                     for _, buffInfo in ipairs(aspects) do
-                        if self:IsEnabled(buffInfo.spellID) and BH.PlayerKnowsSpell(buffInfo.spellID) then
+                        if self:IsEnabled(buffInfo.spellID) and BH.PlayerKnowsSpell(buffInfo.spellID)
+                            and not (buffInfo.replacedBy and BH.PlayerKnowsSpell(buffInfo.replacedBy)) then
                             local icon = GetSpellIcon(buffInfo.spellID)
                             if icon then
                                 self.buttons[id] = CreateButton(id, icon, "Cast aspect", "spell", buffInfo.spellID, buffInfo.label, nil, nil)

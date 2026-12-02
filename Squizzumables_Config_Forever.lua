@@ -36,6 +36,10 @@ local RANKS = {
     [6201]  = { 6201, 6202, 5699, 11729, 11730 },                    -- Create Healthstone
     [13165] = { 13165, 14318, 14319, 14320, 14321, 14322, 25296 },   -- Aspect of the Hawk
     [20043] = { 20043, 20190 },                                      -- Aspect of the Wild
+    [168]   = { 168, 7300, 7301 },                                   -- Frost Armor
+    [7302]  = { 7302, 7320, 10219, 10220 },                          -- Ice Armor
+    [6117]  = { 6117, 22782, 22783 },                                -- Mage Armor
+    [604]   = { 604, 8450, 8451, 10173, 10174 },                     -- Dampen Magic
 }
 BH.SPELL_RANKS = RANKS
 
@@ -206,9 +210,21 @@ BH.defaults.consumables = {
     augmentRune = {},
 }
 
+-- defaultOff entries stay off until the player ticks them.
 BH.defaults.classBuffs = {
     PRIEST = { spellID = 1243, perMember = true, buffVariants = WithGroupBuff(1243, 21562, 21564) },  -- Power Word: Fortitude, Prayer of Fortitude
-    MAGE = { spellID = 1459, perMember = true, buffVariants = WithGroupBuff(1459, 23028) },           -- Arcane Intellect, Arcane Brilliance
+    MAGE = {
+        { spellID = 1459, perMember = true, buffVariants = WithGroupBuff(1459, 23028) },  -- Arcane Intellect, Arcane Brilliance
+        -- One armor at a time, the same as the Hunter's aspects. Ice Armor takes
+        -- over from Frost Armor once it is learned.
+        { spellID = 168, aspect = true, replacedBy = 7302, label = "Frost Armor" },
+        { spellID = 7302, aspect = true, label = "Ice Armor" },
+        { spellID = 6117, aspect = true, label = "Mage Armor" },
+        -- Off until ticked: it also cuts healing taken, so it is not for every
+        -- group. Amplify Magic counts, so the two do not overwrite each other.
+        { spellID = 604, perMember = true, defaultOff = true,  -- Dampen Magic
+            buffVariants = WithGroupBuff(604, 1008, 8455, 10169, 10170) },
+    },
     WARRIOR = { spellID = 6673, buffVariants = RANKS[6673] },                       -- Battle Shout
     DRUID = { spellID = 1126, perMember = true, buffVariants = WithGroupBuff(1126, 21849, 21850) },   -- Mark of the Wild, Gift of the Wild
     WARLOCK = {

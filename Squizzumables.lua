@@ -1149,6 +1149,11 @@ function BH:LoadSettings()
     -- Start with defaults
     self.consumables = CopyTable(defaults.consumables or {})
     self.classBuffs = CopyTable(defaults.classBuffs or {})
+    for _, info in pairs(self.classBuffs) do
+        for _, entry in ipairs(info) do
+            if entry.defaultOff then BH.DEFAULT_OFF[entry.spellID] = true end
+        end
+    end
     self.disabled = SquizzumablesDB.disabled
     self.minDuration = SquizzumablesDB.minDuration
     self.customItems = SquizzumablesDB.customItems
@@ -1422,10 +1427,15 @@ function BH:IsCustomItem(category, itemID)
     return false
 end
 
+-- Spell IDs that start unticked.
+BH.DEFAULT_OFF = BH.DEFAULT_OFF or {}
+
 -- Check if item/spell is enabled
 function BH:IsEnabled(id)
-    if not self.disabled then return true end
-    return not self.disabled[id]
+    local off = self.disabled and self.disabled[id]
+    -- Never ticked or unticked: on, unless the config says off (Dampen Magic).
+    if off == nil then return not BH.DEFAULT_OFF[id] end
+    return not off
 end
 
 -- Get minimum duration threshold for an item/spell (in minutes, default 30)
