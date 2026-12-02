@@ -1,7 +1,7 @@
 Squizzumables Changelog
 =======================
 
-V2.15
+V2.15 (2026-12-03)
 
 - WoW Forever: add your own class buffs (Class Buffs > Your Own Buffs). Type a
   spell ID, choose whether it goes on you, your group or the tanks, and it
