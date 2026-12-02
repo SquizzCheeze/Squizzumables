@@ -1,6 +1,7 @@
 -- Reminders/BuffFlyout.lua
 -- WoW Forever: the pick-who grid for single-target class buffs (Mark of the
--- Wild, Power Word: Fortitude, Arcane Intellect).
+-- Wild, Power Word: Fortitude, Arcane Intellect, and buffs the player added).
+-- One grid per buff, since several can be missing at once.
 --
 -- The reminder row shows ONE button for these: left-click buffs the next
 -- person missing it (you first, then tanks, healers, everyone else) and its
@@ -27,13 +28,14 @@ local MAX_TILES = 8
 local COLUMNS = 4
 local TOGGLE_NAME = "SquizzumablesBuffFlyoutToggle"
 
-local flyout, toggle
-local tiles = {}
-local wasOpen = false
+-- spellID -> { flyout, toggle, toggleName, tiles, wasOpen }
+local grids = {}
 
-local function EnsureFrames()
-    if flyout then return end
-    flyout = CreateFrame("Frame", "SquizzumablesBuffFlyout", UIParent, "SecureHandlerBaseTemplate")
+local function EnsureGrid(spellID)
+    local grid = grids[spellID]
+    if grid then return grid end
+    local toggleName = TOGGLE_NAME .. spellID
+    local flyout = CreateFrame("Frame", "SquizzumablesBuffFlyout" .. spellID, UIParent, "SecureHandlerBaseTemplate")
     flyout:SetFrameStrata("HIGH")
     flyout:Hide()
     local bg = flyout:CreateTexture(nil, "BACKGROUND")
@@ -41,7 +43,7 @@ local function EnsureFrames()
     bg:SetColorTexture(0, 0, 0, 0.6)
 
     -- Never seen or hovered: only ever clicked by the main button's macro.
-    toggle = CreateFrame("Button", TOGGLE_NAME, UIParent, "SecureHandlerClickTemplate")
+    local toggle = CreateFrame("Button", toggleName, UIParent, "SecureHandlerClickTemplate")
     toggle:SetSize(1, 1)
     toggle:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10, 10)
     toggle:SetAlpha(0)
@@ -60,26 +62,30 @@ local function EnsureFrames()
             if a then f:AddToAutoHide(a) end
         end
     ]])
+
+    grid = { flyout = flyout, toggle = toggle, toggleName = toggleName, tiles = {}, wasOpen = false }
+    grids[spellID] = grid
+    return grid
 end
 
 -- Back to the pool, the same way UpdateButtons releases its own buttons.
 -- Called at the start of every rebuild (out of combat only).
 function BF.Release(pool)
-    if flyout then
-        wasOpen = flyout:IsShown()
-        flyout:Hide()
+    for _, grid in pairs(grids) do
+        grid.wasOpen = grid.flyout:IsShown()
+        grid.flyout:Hide()
+        for _, btn in ipairs(grid.tiles) do
+            btn:Hide()
+            btn:ClearAllPoints()
+            btn:SetScript("OnUpdate", nil)
+            ns.Glow.Hide(btn.glowHost)
+            btn.expirationTime = nil
+            btn.isCombatBuff = nil
+            btn:SetParent(nil)
+            table.insert(pool, btn)
+        end
+        wipe(grid.tiles)
     end
-    for _, btn in ipairs(tiles) do
-        btn:Hide()
-        btn:ClearAllPoints()
-        btn:SetScript("OnUpdate", nil)
-        ns.Glow.Hide(btn.glowHost)
-        btn.expirationTime = nil
-        btn.isCombatBuff = nil
-        btn:SetParent(nil)
-        table.insert(pool, btn)
-    end
-    wipe(tiles)
 end
 
 local function ShortName(unit)
@@ -122,10 +128,11 @@ end
 -- row by the caller; this wires its right click and lays the tiles out.
 function BF.Attach(mainBtn, spellID, icon, missing)
     if InCombatLockdown() or #missing < 2 then return end
-    EnsureFrames()
+    local grid = EnsureGrid(spellID)
+    local flyout, toggle, tiles = grid.flyout, grid.toggle, grid.tiles
 
     mainBtn:SetAttribute("type2", "macro")
-    mainBtn:SetAttribute("macrotext2", "/click " .. TOGGLE_NAME)
+    mainBtn:SetAttribute("macrotext2", "/click " .. grid.toggleName)
     mainBtn:HookScript("OnEnter", function()
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(#missing .. " missing. Right-click to pick who.", 0.7, 0.7, 0.7)
@@ -184,12 +191,15 @@ function BF.Attach(mainBtn, spellID, icon, missing)
 
     -- A rebuild while it was open (a buff just landed) keeps it open. Through
     -- the toggle rather than a plain Show, so the auto-hide is registered again.
-    if wasOpen then toggle:Click() end
-    wasOpen = false
+    if grid.wasOpen then toggle:Click() end
+    grid.wasOpen = false
 end
 
 -- UpdateButtons holds off rebuilding while a click is under way on a button;
 -- the grid's tiles count too.
 function BF.IsMouseOver()
-    return flyout ~= nil and flyout:IsShown() and flyout:IsMouseOver()
+    for _, grid in pairs(grids) do
+        if grid.flyout:IsShown() and grid.flyout:IsMouseOver() then return true end
+    end
+    return false
 end

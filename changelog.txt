@@ -1,6 +1,14 @@
 Squizzumables Changelog
 =======================
 
+V2.15
+
+- WoW Forever: add your own class buffs (Class Buffs > Your Own Buffs). Type a
+  spell ID, choose whether it goes on you, your group or the tanks, and it
+  gets a reminder button like the built-in ones, with its own toggle, sound
+  and minimum time. Any rank's ID works. More IDs after a comma also count as
+  having the buff, such as a group version.
+
 V2.14 (2026-12-02)
 
 - WoW Forever flight map: estimated flight times are now close to the real

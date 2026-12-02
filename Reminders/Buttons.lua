@@ -656,8 +656,8 @@ function BH:CollectClassBuffButtons(id, addedItems, class, classBuff_spellIDs_th
                                 id = id + 1
                                 -- Laid out after the row is placed, so the grid can
                                 -- measure where the button ended up.
-                                self.pendingFlyout = { btn = pmBtn, spellID = buffInfo.spellID,
-                                    icon = icon, missing = missing }
+                                table.insert(self.pendingFlyouts, { btn = pmBtn, spellID = buffInfo.spellID,
+                                    icon = icon, missing = missing })
                             end
                         end
                     else
@@ -996,7 +996,7 @@ function BH:UpdateButtons()
     -- clear existing buttons - return to pool so frames are reused next UpdateButtons call
     -- (the Forever buff grid's tiles first: they are children of one of these)
     BH.BuffFlyout.Release(SQ_BUTTON_POOL)
-    self.pendingFlyout = nil
+    self.pendingFlyouts = {}
     for i,btn in ipairs(self.buttons) do
         btn:Hide()
         btn:ClearAllPoints()
@@ -1028,6 +1028,11 @@ function BH:UpdateButtons()
     self.aurasHiddenPass = aurasHidden
     id, hasPetButton, hasCombatBuff =
         self:CollectClassBuffButtons(id, addedItems, class, classBuff_spellIDs_this_pass)
+
+    -- The player's own additions (Forever).
+    local customCombatBuff
+    id, customCombatBuff = BH.CustomClassBuffs.Collect(id, classBuff_spellIDs_this_pass)
+    hasCombatBuff = hasCombatBuff or customCombatBuff
 
     self:FireClassBuffSounds(classBuff_spellIDs_this_pass)
 
@@ -1234,10 +1239,11 @@ function BH:UpdateButtons()
     -- with every other movable frame. It used to be duplicated here, which
     -- meant two overlay textures stacked on the same frame.
 
-    -- Forever's pick-who grid, now that its button has its place in the row.
-    local pf = self.pendingFlyout
-    self.pendingFlyout = nil
-    if pf then BH.BuffFlyout.Attach(pf.btn, pf.spellID, pf.icon, pf.missing) end
+    -- Forever's pick-who grids, now that their buttons have their place in the row.
+    for _, pf in ipairs(self.pendingFlyouts) do
+        BH.BuffFlyout.Attach(pf.btn, pf.spellID, pf.icon, pf.missing)
+    end
+    self.pendingFlyouts = {}
 
     self:UpdateAllReminders()
 end

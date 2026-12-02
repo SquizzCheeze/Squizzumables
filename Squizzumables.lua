@@ -802,6 +802,7 @@ function BH:OnSpecChanged()
         and not (self.optionsWindow and self.optionsWindow.buildQueue) then
         self:RefreshSettingsTab()
         self:RefreshItemList()
+        self:RefreshClassBuffList()
         self:RefreshRaidToolsTab()
         self:RefreshTextRemindersTab()
         if self.RefreshJustForKelTab then self:RefreshJustForKelTab() end

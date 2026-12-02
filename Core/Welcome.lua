@@ -21,6 +21,9 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
+    ["2.15"] = {
+        "WoW Forever: add your own class buffs by spell ID (Class Buffs > Your Own Buffs).",
+    },
     ["2.14"] = {
         "WoW Forever flight map: estimated flight times now follow the real flight paths.",
         "Objective Tracker skin: Blizzard's header art no longer shows on retail.",

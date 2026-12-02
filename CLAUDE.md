@@ -384,6 +384,8 @@ shell, setup and polish), each gated.
   Options pages: `Options/SettingsTab.lua` (+ profile popups, grow helpers), `Options/SoundsTab.lua` (+ the
   custom sounds list; the sound LIBRARY stays in core, its names published), `Reminders/RemindersTab.lua`,
   `Reminders/ClassBuffsTab.lua` (publishes BH.CLASS_NAMES as before).
+  `Reminders/CustomClassBuffs.lua`: Forever only, class buffs the player adds by spell ID
+  (customItems.classBuffs[CLASS]; matched and cast by name, so any rank's ID works).
   Squizzumables.lua 11,873 -> 4,135 lines.
   CDM file: `Cooldowns/OptionsTab.lua` (BuildCDMTab + per-group settings sections; names via the
   existing `cdmModule.shared`, extended), `Cooldowns/API.lua` (group management API, available-cooldown
