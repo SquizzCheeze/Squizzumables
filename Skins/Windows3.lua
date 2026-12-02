@@ -65,13 +65,16 @@ SK.Define("talents", function()
                 Hide(c.Border)
                 local box = c.CurrentAmountContainer
                 if box and SK.Once(box) then
-                    SK.Backdrop(box, "button", -2, 2, 2, -2)
+                    SK.Backdrop(box, "button", c.CurrencyLabel and 3 or -2, 2, 2, -2)
                     local amount = box.CurrencyAmount
                     if amount then
                         local font, _, flags = amount:GetFont()
                         if font then amount:SetFont(font, 22, flags) end
                     end
-                    local label = c.UnspentLabel or c.CurrencyLabel
+                    -- Forever's label only: retail's box is anchored to its
+                    -- label (CurrencyLabel), so moving that label onto the
+                    -- box is an anchor loop, and it is already beside it.
+                    local label = c.UnspentLabel
                     if label then
                         label:ClearAllPoints()
                         label:SetPoint("RIGHT", box, "LEFT", -8, 0)

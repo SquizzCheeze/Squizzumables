@@ -563,7 +563,7 @@ local function RecipeList(list)
     SK.EachRow(list.ScrollBox, RecipeRow)
 end
 
--- A profession's spell button in Forever's profession book page.
+-- A spell button in the profession book (a page of the window on Forever).
 local function ProfessionButton(btn)
     if not btn or not SK.Once(btn) then return end
     local icon = btn.IconTexture
@@ -883,35 +883,38 @@ SK.Define("craftorders", function()
     SK.Auto(f)
 end)
 
--- The profession book (retail's tab of spells for each profession).
+-- The profession book (retail's window of spells for each profession). Since
+-- 12.1.7 its entries are keys of ProfessionsContentFrame, not globals.
 SK.Define("profbook", function()
     local book = G("ProfessionsBookFrame")
     if not book then return end
     SK.Window(book)
     Hide(G("ProfessionsBookPage1"))
     Hide(G("ProfessionsBookPage2"))
+    local content = book.ProfessionsContentFrame or {}
     for _, n in ipairs({ "PrimaryProfession1", "PrimaryProfession2", "SecondaryProfession1", "SecondaryProfession2", "SecondaryProfession3" }) do
-        local f = G(n)
+        local f = content[n] or G(n)
         if f then
-            Hide(f.missingHeader)
-            Hide(f.missingText)
-            for _, r in ipairs({ f:GetRegions() }) do
-                if r:IsObjectType("Texture") and r ~= f.icon and r ~= (f.statusBar and f.statusBar.Fill) then r:SetAlpha(0) end
-            end
+            -- Dark parchment ink, unreadable on our panel.
+            if f.missingHeader then f.missingHeader:SetTextColor(1, 0.82, 0) end
+            if f.missingText then f.missingText:SetTextColor(0.75, 0.75, 0.75) end
+            Hide(f.IconBorder)   -- the round frame over the icon
             if f.icon then
                 f.icon:SetDesaturated(false)
+                f.icon:SetBlendMode("BLEND")
+                f.icon:SetAlpha(1)
                 SK.Icon(f.icon)
             end
-            if f.statusBar then SK.StatusBar(f.statusBar, 0, 0.86, 0) end
-            if f.unlearn then SK.Close(f.unlearn) end
-            for i = 1, 2 do
-                local b = f["SpellButton" .. i] or G(n .. "SpellButton" .. ((i == 1) and "Top" or "Bottom"))
-                if b and SK.Once(b) then
-                    local icon = b.IconTexture or G(b:GetName() .. "IconTexture")
-                    if icon then SK.Icon(icon) end
-                    Hide(b.NormalTexture or b:GetNormalTexture())
+            local bar = f.StatusBar
+            if bar then
+                SK.StatusBar(bar, 0, 0.86, 0)
+                if bar.rankText then
+                    bar.rankText:ClearAllPoints()
+                    bar.rankText:SetPoint("CENTER")
                 end
             end
+            ProfessionButton(f.SpellButton1)
+            ProfessionButton(f.SpellButton2)
         end
     end
     SK.Auto(book)

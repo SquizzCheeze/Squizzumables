@@ -21,7 +21,7 @@ local NAMES = {
     "FriendsFrame", "SocialUIFrame", "PVEFrame", "CollectionsJournal", "EncounterJournal", "AchievementFrame",
     "LegacySystemFrame", "MerchantFrame", "MailFrame", "OpenMailFrame", "GossipFrame", "QuestFrame",
     "QuestLogFrame", "BankFrame", "GuildBankFrame", "AuctionHouseFrame", "AuctionFrame",
-    "ProfessionsFrame", "ProfessionsCustomerOrdersFrame", "TradeSkillFrame", "TradeFrame",
+    "ProfessionsFrame", "ProfessionsBookFrame", "ProfessionsCustomerOrdersFrame", "TradeSkillFrame", "TradeFrame",
     "ClassTrainerFrame", "InspectFrame", "CommunitiesFrame", "GuildFrame", "SettingsPanel",
     "DressUpFrame", "ItemSocketingFrame", "ItemUpgradeFrame", "MacroFrame", "AddonList",
     "ChannelFrame", "LootFrame", "TabardFrame", "PetStableFrame", "GuildRegistrarFrame",

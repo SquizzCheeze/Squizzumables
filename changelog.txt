@@ -12,6 +12,12 @@ V2.14
 - Objective Tracker skin: Blizzard's header art no longer shows behind the
   section headers on retail.
 
+- Skins: fixed an error opening the talents on retail, which also left the
+  rest of the talents and spellbook window unskinned.
+
+- Retail profession book: the round border on the profession icons is gone,
+  its skin works again after 12.1.7, and the window can be dragged.
+
 V2.13 (2026-12-01)
 
 - WoW Forever: a bigger flight map (Options > Flight Map). The flight
