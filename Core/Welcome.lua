@@ -21,6 +21,12 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
+    ["2.14"] = {
+        "WoW Forever flight map: estimated flight times now follow the real flight paths.",
+        "Objective Tracker skin: Blizzard's header art no longer shows on retail.",
+        "Retail talents: fixed an error that left talents and the spellbook partly unskinned.",
+        "Retail profession book: skinned again after 12.1.7, no round icon borders, and draggable.",
+    },
     ["2.13"] = {
         "WoW Forever: a bigger flight map you can resize, zoom and drag, with flight times, a flight timer bar, and undiscovered and the other faction's flight points (Options > Flight Map).",
         "WoW Forever: your flight points on the world map.",

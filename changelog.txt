@@ -1,7 +1,7 @@
 Squizzumables Changelog
 =======================
 
-V2.14
+V2.14 (2026-12-02)
 
 - WoW Forever flight map: estimated flight times are now close to the real
   thing. They were worked out from the straight line between flight points
