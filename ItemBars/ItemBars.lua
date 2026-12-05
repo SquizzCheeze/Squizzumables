@@ -103,6 +103,21 @@ local function RuneSet()
     return runeSet
 end
 
+-- Weapon oils and stones by ID. Every oil and whetstone since The War Within
+-- (Thalassian Phoenix Oil, Refulgent Whetstone...) is Consumable > Other
+-- (subclass 8), not Item Enhancement (6), so the class alone sent them to
+-- Other Consumables. The Reminders' live oil list (defaults plus anything
+-- dropped on its Weapon Oil zone) names them; rebuilt every scan because
+-- that list can change while playing.
+local oilSet = {}
+local function RebuildOilSet()
+    wipe(oilSet)
+    local live = BH.consumables and BH.consumables.oil
+    local base = BH.defaults and BH.defaults.consumables and BH.defaults.consumables.oil
+    for _, id in ipairs(live or {}) do oilSet[id] = true end
+    for _, id in ipairs(base or {}) do oilSet[id] = true end
+end
+
 local pendingData = false   -- an item's data was not cached yet; rescan when it arrives
 
 local function HasUse(itemID)
@@ -122,7 +137,9 @@ local function Classify(itemID, hasLoot, isQuest)
     local _, _, _, _, _, classID, subID = C_Item.GetItemInfoInstant(itemID)
     if not classID then return nil end
     local group
-    if isQuest or classID == CLASS_QUEST then
+    if oilSet[itemID] and not isQuest then
+        group = "ENHANCE"
+    elseif isQuest or classID == CLASS_QUEST then
         group = "QUEST"
     elseif classID == CLASS_CONSUMABLE then
         group = CONSUMABLE_GROUP[subID] or "OTHER"
@@ -168,6 +185,7 @@ local pool = {}   -- group -> { entry, ... }; entry = { itemID = } or { slot = }
 
 local function Scan()
     pendingData = false
+    RebuildOilSet()
     for _, g in ipairs(GROUPS) do pool[g.key] = {} end
     local hidden = HiddenSet()
     local seen = {}
