@@ -61,6 +61,7 @@ local GROUPS = {
       tip = "Anything else in your bags with a Use: effect that isn't a consumable: banners, profession tools, "
         .. "delve items and the like. Hearthstones start hidden (Hidden Items, General tab)." },
     { key = "POTION",   label = "Potions", tip = "Combat, healing and utility potions." },
+    { key = "HEALTHSTONE", label = "Healthstones", tip = "Healthstones from a warlock, every rank." },
     { key = "FLASK",    label = "Flasks, Phials and Elixirs" },
     { key = "VANTUS",   label = "Vantus Runes" },
     { key = "OTHER",    label = "Other Consumables",
@@ -76,7 +77,7 @@ local GROUPS = {
 -- What each bar holds on a fresh profile: the user's three WindTools bars.
 local DEFAULT_GROUPS = {
     [1] = { QUEST = true, EQUIP = true, OPENABLE = true, HOLIDAY = true, USABLE = true },
-    [2] = { POTION = true, FLASK = true, VANTUS = true, OTHER = true },
+    [2] = { POTION = true, HEALTHSTONE = true, FLASK = true, VANTUS = true, OTHER = true },
     [3] = { FOOD = true, RUNE = true, ENHANCE = true, BANDAGE = BH.IS_FOREVER or nil, CUSTOM = true },
 }
 
@@ -118,6 +119,18 @@ local function RebuildOilSet()
     for _, id in ipairs(base or {}) do oilSet[id] = true end
 end
 
+-- Healthstones, every rank on retail and Forever (read from both clients'
+-- Item tables, Forever build 1.60.1.70790). They are Consumable > Other, so
+-- by class they sank into Other Consumables. Mage food and water need nothing:
+-- they are plain Food and Drink on both clients.
+local HEALTHSTONE_IDS = {
+    5509, 5510, 5511, 5512, 9421, 19004, 19005, 19006, 19007, 19008, 19009,
+    19010, 19011, 19012, 19013, 22103, 22104, 22105,
+    36889, 36890, 36891, 36892, 36893, 36894, 224464,
+}
+local healthstoneSet = {}
+for _, id in ipairs(HEALTHSTONE_IDS) do healthstoneSet[id] = true end
+
 local pendingData = false   -- an item's data was not cached yet; rescan when it arrives
 
 local function HasUse(itemID)
@@ -137,7 +150,9 @@ local function Classify(itemID, hasLoot, isQuest)
     local _, _, _, _, _, classID, subID = C_Item.GetItemInfoInstant(itemID)
     if not classID then return nil end
     local group
-    if oilSet[itemID] and not isQuest then
+    if healthstoneSet[itemID] or (BH.HEALTHSTONE_ITEM_IDS and tContains(BH.HEALTHSTONE_ITEM_IDS, itemID)) then
+        group = "HEALTHSTONE"
+    elseif oilSet[itemID] and not isQuest then
         group = "ENHANCE"
     elseif isQuest or classID == CLASS_QUEST then
         group = "QUEST"
