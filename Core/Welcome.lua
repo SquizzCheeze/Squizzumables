@@ -21,6 +21,12 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
+    ["2.16"] = {
+        "Right-click Guild Invite works again: one click sends the invite.",
+        "WoW Forever: consumable reminders now default to 5 minutes before they run out.",
+        "WoW Forever Paladins: an Oath of Light reminder that swears it on your tank.",
+        "Item Bars: new Healthstones group, and weapon oils and stones sort into their own group again.",
+    },
     ["2.15"] = {
         "WoW Forever: add your own class buffs by spell ID (Class Buffs > Your Own Buffs).",
         "WoW Forever Mages: Frost, Ice and Mage Armor reminders, and Dampen Magic (off until ticked).",

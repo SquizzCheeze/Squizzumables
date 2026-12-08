@@ -1,7 +1,7 @@
 Squizzumables Changelog
 =======================
 
-V2.16
+V2.16 (2026-12-08)
 
 - Item Bars: Thalassian Phoenix Oil and Refulgent Whetstone now go in Weapon
   Oils and Stones. The game files every oil and stone since The War Within as
