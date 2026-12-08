@@ -1,6 +1,38 @@
 Squizzumables Changelog
 =======================
 
+V2.16
+
+- Item Bars: Thalassian Phoenix Oil and Refulgent Whetstone now go in Weapon
+  Oils and Stones. The game files every oil and stone since The War Within as
+  a plain consumable, so they had been landing in Other Consumables. Anything
+  you add to the Weapon Oil list on the Reminders' Items tab goes there too.
+
+- Item Bars: new Healthstones group, right after Potions and on Bar 2 by
+  default, on retail and WoW Forever (every rank). Healthstones had been
+  mixed in with Other Consumables. Mage food and water stay in Food and
+  Drink.
+
+- Right-click menu: Guild Invite works again. The game now blocks addons
+  from sending guild invites, which raised an "action forbidden" error.
+  Clicking it now sends the invite through the game's own /ginvite. In
+  combat it puts /ginvite and the name in your chat box instead; press
+  Enter to send.
+
+- WoW Forever: consumable reminders (food, flasks, augment runes, oils) now
+  default to 5 minutes before a buff runs out instead of 30, since most of
+  those buffs only last 15 minutes. Any value you set yourself on the
+  Reminders' Items tab is kept.
+
+- WoW Forever, Paladin: a reminder button for Oath of Light. While yours is
+  not up on anyone, it swears it on your group's tank, or on yourself if
+  there is no tank. While it is up, the button comes back only in the last
+  5 minutes and re-swears it on whoever has it. You can switch it off or
+  change the time on the Class Buffs tab.
+
+- Removed Squizzumables' own /ginvite command, which hit the same block.
+  The game's built-in /ginvite works the same way.
+
 V2.15 (2026-12-03)
 
 - WoW Forever: add your own class buffs (Class Buffs > Your Own Buffs). Type a

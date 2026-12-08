@@ -43,6 +43,40 @@ local PlayerHasBuffOnGroupMember     = BH.PlayerHasBuffOnGroupMember
 local ShouldShowButtons              = BH.ShouldShowButtons
 local UnitHasBuff                    = BH.UnitHasBuff
 
+-- Where the player's OWN copy of a buff is, anywhere in the group, self
+-- included: returns unit, expiration (nil expiration = unreadable). Scans with
+-- the PLAYER filter rather than GetUnitAuraBySpellID, which answers with the
+-- first copy on the unit and would report another paladin's oath as ours.
+local function FindMyBuffInGroup(spellID)
+    for _, unit in ipairs(GetGroupUnits()) do
+        if UnitExists(unit) then
+            local found, expires
+            BH.Secrets.ForEachAura(unit, "HELPFUL|PLAYER", function(aura)
+                if BH.Secrets.SafeAuraSpellID(aura) == spellID then
+                    found, expires = true, BH.Secrets.SafeAuraExpiration(aura)
+                    return true
+                end
+            end)
+            if found then return unit, expires end
+        end
+    end
+    return nil
+end
+
+-- The first living, connected tank in the group (by assigned role, or the
+-- raid's main tank marking), never the player. nil if there is none.
+local function FindGroupTank()
+    for _, unit in ipairs(GetGroupUnits()) do
+        if unit ~= "player" and UnitExists(unit) and not UnitIsUnit(unit, "player")
+            and UnitIsPlayer(unit) and UnitIsConnected(unit) and not UnitIsDeadOrGhost(unit)
+            and (UnitGroupRolesAssigned(unit) == "TANK"
+                or (IsInRaid() and GetPartyAssignment("MAINTANK", unit))) then
+            return unit
+        end
+    end
+    return nil
+end
+
 -- The core's private sound player, through its public wrapper.
 local function PlaySQSound(name, channel) BH:PlaySound(name, channel) end
 
@@ -259,6 +293,44 @@ function BH:CollectClassBuffButtons(id, addedItems, class, classBuff_spellIDs_th
                             end
                         end
                         break  -- only one Rite can be known at a time (choice node)
+                    end
+                end
+            end
+
+            -- Oaths (Forever: Oath of Light). One per paladin at a time, on any
+            -- ally. While none of YOURS is up anywhere, the button swears it on
+            -- a tank, or on yourself when the group has no tank. While yours is
+            -- up, the button only returns when it runs low, and then re-swears
+            -- it on whoever has it, so a target you chose by hand is kept.
+            if info.oaths and not UnitIsDeadOrGhost("player") and not self.aurasHiddenPass then
+                for _, oath in ipairs(info.oaths) do
+                    if oath.spellID and BH.PlayerKnowsSpell(oath.spellID) and self:IsEnabled(oath.spellID) then
+                        local onUnit, expires = FindMyBuffInGroup(oath.spellID)
+                        local targetUnit, show, expArg
+                        if onUnit then
+                            expArg = expires or 0
+                            show = self:NeedsRefresh(oath.spellID, expArg)
+                            targetUnit = onUnit
+                        else
+                            show = true
+                            targetUnit = FindGroupTank() or "player"
+                        end
+                        local icon = GetSpellIcon(oath.spellID)
+                        local spellName = C_Spell.GetSpellName(oath.spellID)
+                        if show and icon and spellName then
+                            -- GetGroupUnits lists "player" first, so our own
+                            -- copy is always reported under that token.
+                            local isSelf = targetUnit == "player"
+                            local who = isSelf and "player" or UnitName(targetUnit)
+                            if who then
+                                self.buttons[id] = CreateButton(id, icon,
+                                    isSelf and "Cast on self" or ("Cast on " .. who), "macro",
+                                    "/cast [@" .. who .. "] " .. spellName, oath.label,
+                                    isSelf and "Self" or who, expArg)
+                                classBuff_spellIDs_this_pass[oath.spellID] = true
+                                id = id + 1
+                            end
+                        end
                     end
                 end
             end

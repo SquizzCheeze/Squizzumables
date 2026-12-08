@@ -1438,10 +1438,34 @@ function BH:IsEnabled(id)
     return not off
 end
 
--- Get minimum duration threshold for an item/spell (in minutes, default 30)
+-- Minimum duration threshold for an item/spell, in minutes.
+-- The default when the player never set one. 30 minutes, except for
+-- consumables (food, flask, augment rune, oil) on WoW Forever, where most of
+-- those buffs last only 15 minutes, so a 30 threshold nagged from the moment
+-- they were applied (user request 2026-12-08). Only a value the player typed
+-- is stored, so this reaches everyone who never changed theirs.
+local CONSUMABLE_KEYS = { "food", "flask", "augmentRune", "oil" }
+-- Short buffs whose 30-minute default would nag from the moment of casting.
+local SHORT_BUFF_DEFAULTS = {
+    -- Oath of Light (Forever). The tooltip says 1 hour (in game, 2026-12-08),
+    -- although the DB2 duration reads 5 minutes; 5 matches the consumables.
+    [1328548] = 5,
+}
+local function DefaultMinDuration(id)
+    if SHORT_BUFF_DEFAULTS[id] then return SHORT_BUFF_DEFAULTS[id] end
+    if BH.IS_FOREVER and BH.consumables then
+        for _, key in ipairs(CONSUMABLE_KEYS) do
+            local list = BH.consumables[key]
+            if list and tContains(list, id) then return 5 end
+        end
+    end
+    return 30
+end
+
 function BH:GetMinDuration(id)
-    if not self.minDuration then return 30 end
-    return self.minDuration[id] or 30
+    local stored = self.minDuration and self.minDuration[id]
+    if stored then return stored end
+    return DefaultMinDuration(id)
 end
 
 -- Set minimum duration threshold for an item/spell (in minutes)
@@ -4007,19 +4031,73 @@ end
 -- Guild Invite on right-click context menu
 ------------------------------------------------------------
 do
-    -- Slash command: /ginvite <name>
-    SLASH_SQGINVITE1 = "/ginvite"
-    SlashCmdList["SQGINVITE"] = function(msg)
-        msg = msg and msg:match("^%s*(.-)%s*$") or ""
-        if msg == "" then
-            print("|cFFFFD100Squizzumables:|r Usage: /ginvite <player name>")
-            return
-        end
-        if IsInGuild() then
-            C_GuildInfo.Invite(msg)
-        else
-            print("|cFFFFD100Squizzumables:|r You are not in a guild.")
-        end
+    -- There is deliberately NO /ginvite of ours any more. It called
+    -- C_GuildInfo.Invite from addon code, which the game now forbids, and
+    -- since it took over the game's own /ginvite, the typed command and the
+    -- overlay's macro below would both have run it instead. Blizzard's
+    -- /ginvite exists on retail and Forever and runs from a key or click.
+
+    -- The secure overlay: an invisible SecureActionButton laid over our
+    -- "Guild Invite" menu line, whose macro is re-pointed to the clicked
+    -- player each time the menu opens. A physical click runs /ginvite
+    -- securely, so the invite goes out straight from the menu.
+    -- Out of combat only: a secure button cannot be shown, moved or given
+    -- attributes in combat, so then the line's own callback (chat box) runs.
+    -- It is PLACED against UIParent, never anchored to the menu line: a
+    -- protected frame anchored to the menu would protect the menu too.
+    local overlay, overlayTarget
+    local function GetOverlay()
+        if overlay then return overlay end
+        overlay = CreateFrame("Button", "SquizzumablesGuildInviteButton", UIParent, "SecureActionButtonTemplate")
+        overlay:SetFrameStrata("TOOLTIP")
+        overlay:RegisterForClicks("AnyUp")
+        overlay:SetAttribute("type", "macro")
+        overlay:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+        overlay:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.25)
+        -- Keeps a click here from counting as "outside the menu".
+        overlay.HandlesGlobalMouseEvent = function() return true end
+        overlay:HookScript("PostClick", function()
+            local manager = Menu and Menu.GetManager and Menu.GetManager()
+            if manager and manager.CloseMenus then manager:CloseMenus() end
+        end)
+        overlay:SetScript("OnUpdate", function(self)
+            local t = overlayTarget
+            if InCombatLockdown() then return end
+            if not (t and t:IsVisible() and t:GetLeft()) then
+                overlayTarget = nil
+                self:Hide()
+                return
+            end
+            -- t's coordinates are in its own scale; convert to UIParent's.
+            local s = t:GetEffectiveScale() / UIParent:GetEffectiveScale()
+            self:ClearAllPoints()
+            self:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", t:GetLeft() * s, t:GetBottom() * s)
+            self:SetSize(t:GetWidth() * s, t:GetHeight() * s)
+        end)
+        -- Never let it sit on screen through a fight: once combat starts it
+        -- cannot be hidden or moved, and a stray one would catch clicks
+        -- meant for the world and invite the last player. REGEN_DISABLED
+        -- fires just before the lockdown begins, so Hide still works here.
+        overlay:RegisterEvent("PLAYER_REGEN_DISABLED")
+        overlay:SetScript("OnEvent", function(self)
+            overlayTarget = nil
+            self:Hide()
+        end)
+        overlay:Hide()
+        return overlay
+    end
+
+    local function GuildInviteOverlay_Attach(frame, fullName)
+        if InCombatLockdown() then return end
+        local b = GetOverlay()
+        b:SetAttribute("macrotext", "/ginvite " .. fullName)
+        overlayTarget = frame
+        b:Show()
+    end
+
+    local function GuildInviteOverlay_Detach()
+        overlayTarget = nil
+        if overlay and not InCombatLockdown() then overlay:Hide() end
     end
 
     -- CanGuildInvite is a global Blizzard API function (not on C_GuildInfo)
@@ -4151,12 +4229,26 @@ do
         if IsPlayerInOurGuild(fullName) then return end
 
         rootDescription:CreateDivider()
-        rootDescription:CreateButton(
+        local entry = rootDescription:CreateButton(
             "|cFFFFD100Guild Invite: " .. name .. "|r",
             function()
-                C_GuildInfo.Invite(fullName)
+                -- Only reached when the secure overlay below is not over the
+                -- line (in combat). C_GuildInfo.Invite is protected from addon
+                -- code (ADDON_ACTION_FORBIDDEN, 2026-12-08, retail 12.1.7)
+                -- although its API docs do not say so, so put Blizzard's own
+                -- /ginvite in the chat box: Enter sends it from the player's
+                -- keypress, which is allowed.
+                ChatFrameUtil.OpenChat("/ginvite " .. fullName)
             end
         )
+        if entry and entry.AddInitializer then
+            entry:AddInitializer(function(frame)
+                GuildInviteOverlay_Attach(frame, fullName)
+            end)
+            entry:AddResetter(function()
+                GuildInviteOverlay_Detach()
+            end)
+        end
     end
 
     -- Register after all default menus are built (PLAYER_LOGIN ensures

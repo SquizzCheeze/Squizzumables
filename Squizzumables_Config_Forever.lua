@@ -260,5 +260,11 @@ BH.defaults.classBuffs = {
             { spellID = 7294, label = "Ret Aura" },     -- Retribution Aura
             { spellID = 19746, label = "Conc Aura" },   -- Concentration Aura
         },
+        -- Sworn on one ally at a time, for 1 hour (the in-game tooltip; the
+        -- DB2 duration of build 1.60.1.71139 says 5 minutes and is wrong).
+        -- The button prefers a tank; see the oath block in Reminders/Buttons.lua.
+        oaths = {
+            { spellID = 1328548, label = "Oath of Light" },
+        },
     },
 }

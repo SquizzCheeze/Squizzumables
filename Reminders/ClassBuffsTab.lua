@@ -208,6 +208,18 @@ function BH:RefreshClassBuffList()
                         AddSpellRow(auraInfo.spellID, false, CLASS_NAMES[playerClass] or playerClass)
                     end
                 end
+                -- Oaths (Forever: Oath of Light), with the min-duration box
+                if info.oaths then
+                    for _, oathInfo in ipairs(info.oaths) do
+                        if oathInfo.spellID then
+                            if not headerAdded then
+                                AddHeader("Class Buff")
+                                headerAdded = true
+                            end
+                            AddSpellRow(oathInfo.spellID, true, CLASS_NAMES[playerClass] or playerClass)
+                        end
+                    end
+                end
                 -- Weapon imbues (Paladin Lightsmith Rites; Holy and Protection both)
                 if info.weaponImbues then
                     for _, imbueInfo in ipairs(info.weaponImbues) do
