@@ -208,25 +208,56 @@ end
 -- Auto repair
 -- ============================================================================
 
-local function Repair()
-    local mode = BH.settings and BH.settings.twRepair or "NONE"
-    if mode == "NONE" or TW.ElvDoes("repair") or not CanMerchantRepair() then return end
-    local cost, can = GetRepairAllCost()
-    if not can or not cost or cost <= 0 then return end
-    if mode == "GUILD" and IsInGuild() and CanGuildBankRepair and CanGuildBankRepair() then
-        local allowance = GetGuildBankWithdrawMoney()
-        if allowance == -1 or allowance >= cost then
-            RepairAllItems(true)
-            print("|cff33cc99Squizzumables:|r Repaired for " .. GetMoneyString(cost, true) .. " from guild funds.")
-            return
-        end
-    end
+local function RepairPersonal(cost)
     if GetMoney() >= cost then
         RepairAllItems()
         print("|cff33cc99Squizzumables:|r Repaired for " .. GetMoneyString(cost, true) .. ".")
     else
         print("|cff33cc99Squizzumables:|r Not enough gold to repair (" .. GetMoneyString(cost, true) .. ").")
     end
+end
+
+-- Guild funds: ASK the server instead of predicting the answer. The old
+-- check compared the cost with GetGuildBankWithdrawMoney(), which reads 0
+-- until the guild bank's details have loaded (usually not until the bank has
+-- been opened that session), so it paid with your own gold while the guild
+-- would have covered it (user report 2026-12-14). Now it tries the guild,
+-- waits for the durability update (or 1.5s), and pays the rest itself only
+-- if something is still unrepaired. The server handles the two requests in
+-- order, so a slow guild repair cannot be paid twice: the personal one then
+-- finds nothing left to repair.
+local guildWait
+local function GuildRepairDone()
+    if not guildWait then return end
+    local cost = guildWait
+    guildWait = nil
+    TW.repairFrame:UnregisterEvent("UPDATE_INVENTORY_DURABILITY")
+    if not CanMerchantRepair() then return end
+    local left = GetRepairAllCost()
+    if left and left > 0 then
+        RepairPersonal(left)
+    else
+        print("|cff33cc99Squizzumables:|r Repaired for " .. GetMoneyString(cost, true) .. " from guild funds.")
+    end
+end
+
+local function Repair()
+    local mode = BH.settings and BH.settings.twRepair or "NONE"
+    if mode == "NONE" or TW.ElvDoes("repair") or not CanMerchantRepair() then return end
+    local cost, can = GetRepairAllCost()
+    if not can or not cost or cost <= 0 then return end
+    if mode == "GUILD" and IsInGuild() and CanGuildBankRepair and CanGuildBankRepair() then
+        if not TW.repairFrame then
+            TW.repairFrame = CreateFrame("Frame")
+            TW.repairFrame:SetScript("OnEvent", function() C_Timer.After(0.1, GuildRepairDone) end)
+        end
+        guildWait = cost
+        TW.repairFrame:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
+        RepairAllItems(true)
+        C_Timer.After(1.5, GuildRepairDone)
+        return
+    end
+    RepairPersonal(cost)
 end
 
 -- ============================================================================

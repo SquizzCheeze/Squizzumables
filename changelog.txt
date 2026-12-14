@@ -1,6 +1,14 @@
 Squizzumables Changelog
 =======================
 
+Unreleased
+
+- Auto repair: "Guild funds first" now uses guild funds. It decided ahead of
+  time whether the guild could pay, from an allowance the game often reports
+  as zero until you have opened the guild bank, and paid with your own gold
+  instead. It now asks the guild to pay and uses your gold only for whatever
+  the guild did not cover.
+
 V2.16 (2026-12-08)
 
 - Item Bars: Thalassian Phoenix Oil and Refulgent Whetstone now go in Weapon
