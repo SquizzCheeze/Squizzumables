@@ -243,8 +243,11 @@ local SETTINGS = ns.Settings.Describe({
             { key = "buttonSize", type = "slider", default = 36, min = 20, max = 64, step = 2,
               label = "Button Size", tip = "Width and height of each reminder button, in pixels.",
               apply = Buttons },
-            { key = "buttonSpacing", type = "slider", default = 5, min = 5, max = 20, step = 1,
-              label = "Button Spacing", tip = "Gap between reminder buttons, in pixels.",
+            { key = "buttonSpacing", type = "slider", default = 5, min = 0, max = 20, step = 1,
+              label = "Horizontal Spacing", tip = "Gap between reminder buttons side by side, in pixels.",
+              apply = Buttons },
+            { key = "buttonSpacingVertical", type = "slider", default = 5, min = 0, max = 20, step = 1,
+              label = "Vertical Spacing", tip = "Gap between reminder buttons stacked above each other, in pixels.",
               apply = Buttons },
             { key = "buttonIconShape", type = "dropdown", default = "none", width = 160,
               items = ns.Shapes.DropdownItems,
@@ -281,6 +284,15 @@ local SETTINGS = ns.Settings.Describe({
               tip = "Which way new buttons are added as the number of reminders changes. The opposite "
                 .. "edge stays put: growing down keeps the top button where you placed it, growing "
                 .. "outward keeps the middle.",
+              apply = function()
+                  BH:UpdateButtons()
+                  BH:UpdateFrameAnchor()
+              end },
+            -- Wrapping (BH:LayoutButtons). 0 keeps the single line.
+            { key = "buttonsPerRow", type = "slider", default = 0, min = 0, max = 20, step = 1,
+              label = "Buttons per Row",
+              tip = "How many reminder buttons fit on one row (one column in a vertical layout) before "
+                .. "the rest wrap onto the next. 0 keeps them all on one line.",
               apply = function()
                   BH:UpdateButtons()
                   BH:UpdateFrameAnchor()
@@ -741,6 +753,8 @@ function BH:BuildSettingsTab(parent)
     resetBtn:SetScript("OnClick", function()
         BH.settings.buttonSize = BH.defaultSettings.buttonSize
         BH.settings.buttonSpacing = BH.defaultSettings.buttonSpacing
+        BH.settings.buttonSpacingVertical = BH.defaultSettings.buttonSpacingVertical
+        BH.settings.buttonsPerRow = BH.defaultSettings.buttonsPerRow
         BH.settings.frameLocked = BH.defaultSettings.frameLocked
         BH.settings.growDirection = BH.defaultSettings.growDirection
         BH.settings.layoutDirection = BH.defaultSettings.layoutDirection

@@ -898,14 +898,20 @@ function BH:LayoutButtons(numButtons, buttons, frame)
     end
     buttons = buttons or self.buttons
     frame = frame or self.frame
-    local size = (self.settings and self.settings.buttonSize) or 36
-    local spacing = (self.settings and self.settings.buttonSpacing) or 5
+    local s = self.settings or {}
+    local size = s.buttonSize or 36
+    -- Horizontal Spacing is the gap between columns, Vertical Spacing the gap
+    -- between rows, in either layout (2.17, suggested by Xeptor).
+    local hsp = s.buttonSpacing or 5
+    local vsp = s.buttonSpacingVertical or hsp
     local labelHeight = 26
     local headerHeight = 12
+    local showLabel = s.showLabelText ~= false
 
-    local grow = (self.settings and self.settings.growDirection) or "RIGHT"
-    local layout = (self.settings and self.settings.layoutDirection) or "HORIZONTAL"
-    
+    local grow = s.growDirection or "RIGHT"
+    local layout = s.layoutDirection or "HORIZONTAL"
+    local vertical = layout == "VERTICAL"
+
     -- Check if any button has a header (for consistent alignment)
     local anyHasHeader = false
     for i=1,numButtons do
@@ -914,15 +920,52 @@ function BH:LayoutButtons(numButtons, buttons, frame)
             break
         end
     end
-    
-    -- Calculate total size for centering/outward
-    local totalWidth = numButtons * size + (numButtons - 1) * spacing
+
+    -- Buttons per row (per column in a vertical layout) before wrapping onto
+    -- a new line. 0 = never wrap, the one line there always was.
+    local perLine = math.floor(tonumber(s.buttonsPerRow) or 0)
+    if perLine <= 0 or perLine > numButtons then perLine = math.max(numButtons, 1) end
+    local lines = math.ceil(numButtons / perLine)
+
     local totalBtnHeight = size + labelHeight + (anyHasHeader and headerHeight or 0)
     -- Vertical layout: label is beside icon, so row height is just icon + header
     local vertBtnHeight = size + (anyHasHeader and headerHeight or 0)
-    local totalHeight = numButtons * totalBtnHeight + (numButtons - 1) * spacing
-    local totalVertHeight = numButtons * vertBtnHeight + (numButtons - 1) * spacing
-    
+    -- Horizontal: the step down to the next row skips the label's space when
+    -- labels are hidden, so wrapped rows sit tight. A single row keeps its
+    -- old height, so nothing already placed moves.
+    local rowStep = (showLabel and totalBtnHeight or vertBtnHeight) + vsp
+    -- Vertical: a label beside the icon needs its width between columns.
+    local sideLabel = vertical and showLabel and BH.ButtonLabelIsBeside and BH.ButtonLabelIsBeside(true)
+    local xStep = size + hsp + (sideLabel and (BH.SIDE_LABEL_WIDTH or 80) + 4 or 0)
+    local yStep = vertBtnHeight + vsp
+
+    local function PlaceAt(btn, idx)
+        local a, b = idx % perLine, math.floor(idx / perLine)   -- along the line, which line
+        local inLine = math.min(perLine, numButtons - b * perLine)
+        btn:ClearAllPoints()
+        if vertical then
+            local x = b * xStep
+            if grow == "UP" then
+                btn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", x, a * yStep)
+            elseif grow == "OUTWARD" then
+                local colH = inLine * vertBtnHeight + (inLine - 1) * vsp
+                btn:SetPoint("LEFT", frame, "LEFT", x, colH / 2 - a * yStep - vertBtnHeight / 2)
+            else -- DOWN (default)
+                btn:SetPoint("TOPLEFT", frame, "TOPLEFT", x, -(a * yStep))
+            end
+        else
+            local y = -(b * rowStep)
+            local step = size + hsp
+            if grow == "LEFT" then
+                btn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(a * step), y)
+            elseif grow == "OUTWARD" then
+                btn:SetPoint("TOP", frame, "TOP", (a - (inLine - 1) / 2) * step, y)
+            else -- RIGHT (default)
+                btn:SetPoint("TOPLEFT", frame, "TOPLEFT", a * step, y)
+            end
+        end
+    end
+
     for i=1,numButtons do
         local btn = buttons[i]
         local hasHeader = btn.header ~= nil
@@ -942,7 +985,9 @@ function BH:LayoutButtons(numButtons, buttons, frame)
             BH.PlaceButtonLabel(btn, size, true)
         else
             -- Horizontal: icon on top; the label goes where Label Position says
-            btn:SetSize(size, totalBtnHeight)
+            -- Hidden labels: no label strip, so a wrapped row below cannot sit
+            -- under this secure button's empty bottom and take its clicks.
+            btn:SetSize(size, showLabel and totalBtnHeight or vertBtnHeight)
             btn.icon:SetSize(size, size)
             local iconOffset = anyHasHeader and -headerHeight or 0
             btn.icon:ClearAllPoints()
@@ -963,39 +1008,16 @@ function BH:LayoutButtons(numButtons, buttons, frame)
         end
         
         -- Position buttons inside the frame based on grow direction
-        btn:ClearAllPoints()
-        local idx = i - 1
-        
-        if layout == "VERTICAL" then
-            local yStep = vertBtnHeight + spacing
-            if grow == "UP" then
-                btn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, idx * yStep)
-            elseif grow == "OUTWARD" then
-                local yOfs = totalVertHeight / 2 - idx * yStep - vertBtnHeight / 2
-                btn:SetPoint("LEFT", frame, "LEFT", 0, yOfs)
-            else -- DOWN (default)
-                btn:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -(idx * yStep))
-            end
-        else
-            local xStep = size + spacing
-            if grow == "LEFT" then
-                btn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(idx * xStep), 0)
-            elseif grow == "OUTWARD" then
-                local xOfs = -totalWidth / 2 + idx * xStep + size / 2
-                btn:SetPoint("TOP", frame, "TOP", xOfs, 0)
-            else -- RIGHT (default)
-                btn:SetPoint("TOPLEFT", frame, "TOPLEFT", idx * xStep, 0)
-            end
-        end
+        PlaceAt(btn, i - 1)
         btn:Show()
     end
 
     -- Resize the frame to encompass all buttons so the drag handle stays clear
     if numButtons > 0 then
-        if layout == "VERTICAL" then
-            frame:SetSize(size, totalVertHeight)
+        if vertical then
+            frame:SetSize((lines - 1) * xStep + size, perLine * vertBtnHeight + (perLine - 1) * vsp)
         else
-            frame:SetSize(totalWidth, totalBtnHeight)
+            frame:SetSize(perLine * size + (perLine - 1) * hsp, (lines - 1) * rowStep + totalBtnHeight)
         end
     else
         frame:SetSize(1, 1)
@@ -1220,6 +1242,7 @@ function BH:UpdateButtons()
         if BH.combatBuffFrame then BH.combatBuffFrame:Hide() end
         local size = (self.settings and self.settings.buttonSize) or 36
         local spacing = (self.settings and self.settings.buttonSpacing) or 5
+        local vspacing = (self.settings and self.settings.buttonSpacingVertical) or spacing
         local layout = (self.settings and self.settings.layoutDirection) or "HORIZONTAL"
         local grow = (self.settings and self.settings.growDirection) or "RIGHT"
         local showLabel = (self.settings and self.settings.showLabelText ~= false)
@@ -1266,7 +1289,7 @@ function BH:UpdateButtons()
             local idx = i - 1
             db:ClearAllPoints()
             if layout == "VERTICAL" then
-                local yStep = btnHeight + spacing
+                local yStep = btnHeight + vspacing
                 if grow == "UP" then
                     db:SetPoint("BOTTOMLEFT", self.frame, "BOTTOMLEFT", 0, idx * yStep)
                 else
@@ -1283,7 +1306,7 @@ function BH:UpdateButtons()
             db:Show()
         end
         if layout == "VERTICAL" then
-            self.frame:SetSize(size, 3 * btnHeight + 2 * spacing)
+            self.frame:SetSize(size, 3 * btnHeight + 2 * vspacing)
         else
             self.frame:SetSize(3 * size + 2 * spacing, btnHeight)
         end

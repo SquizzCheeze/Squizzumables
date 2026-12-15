@@ -1134,6 +1134,13 @@ function BH:LoadSettings()
     -- string before migration 4 could read the player's old choice out of it.
     RunMigrations(SquizzumablesDB, self.settings, isNewInstall)
 
+    -- 2.17 split Button Spacing into horizontal and vertical. The vertical
+    -- gap starts at whatever the one spacing was, so a vertical layout keeps
+    -- its look rather than snapping to the default 5.
+    if self.settings.buttonSpacingVertical == nil and tonumber(self.settings.buttonSpacing) then
+        self.settings.buttonSpacingVertical = self.settings.buttonSpacing
+    end
+
     -- Then backfill anything still missing, at any depth.
     ApplyDefaults(self.settings, BH.defaultSettings)
     -- Join the theme shared with SquizzFrames (account-wide), offering this
@@ -1141,9 +1148,9 @@ function BH:LoadSettings()
     ns.Theme.Attach(isNewInstall)
     ns.Theme.Apply()
 
-    -- Enforce minimum button spacing
-    if self.settings.buttonSpacing < 5 then
-        self.settings.buttonSpacing = 5
+    -- Spacing may go down to 0 since 2.17 (it was held at 5 or more).
+    if (tonumber(self.settings.buttonSpacing) or 0) < 0 then
+        self.settings.buttonSpacing = 0
     end
     
     -- Start with defaults
@@ -1282,6 +1289,7 @@ local SCALED_FRAMES = {
 -- Not listed here: raidToolsMarkersScale / raidToolsPullReadyScale, which
 -- BH:CreateRaidToolsFrame applies itself when it builds those frames.
 function BH:ApplyAllFrameScales()
+    if self.ApplyClassReminderStyle then self:ApplyClassReminderStyle() end
     for _, pair in ipairs(SCALED_FRAMES) do
         local frame = self[pair[1]]
         if frame then
@@ -2405,16 +2413,16 @@ BH.REMINDERS = {
     },
     {
         key = "pet", globalName = "SQUIZZUMABLESPetReminder",
-        -- Survival (255) has no pet. Forever: not until Call Pet is learned,
-        -- since a low-level hunter has no pet to call.
-        gates = BH.IS_FOREVER and { "enabled", "class", "notSpec", "knows", "visible" }
-            or { "enabled", "class", "notSpec", "visible" },
-        class = "HUNTER", notSpec = 255, knowsSpell = 883, classFrame = true,
-        label = "No Pet Reminder (Hunter)",
+        -- Hunters (not Survival, which has no pet; on Forever not until Call
+        -- Pet is learned) and, since 2.17, Warlocks: the petClass gate.
+        gates = { "enabled", "petClass", "visible" },
+        class = "HUNTER", alsoClass = "WARLOCK", notSpec = 255, knowsSpell = 883, classFrame = true,
+        label = "No Pet Reminder (Hunter, Warlock)",
         -- Its tick moved from Class Buffs to Text Reminders > Class in 2.0.
         enableLabel = "Enable No Pet Reminder",
-        tooltip = "Shows a large NO PET reminder when your pet is dismissed or dead. Hunters only; not "
-               .. "Survival, which has no pet.",
+        tooltip = "Shows a large NO PET reminder when your pet is dismissed, or PET DEAD when it has died. "
+               .. "Hunters (not Survival, which has no pet) and Warlocks. Not for a Warlock while mounted "
+               .. "or with a demon sacrificed.",
         text = "NO PET", color = { 0.00, 0.78, 1.0 },
         size = { 240, 50 }, defaultY = 0,
         combatSafe = true,
@@ -2478,11 +2486,44 @@ BH.ReminderBaseName = ReminderBaseName
 -- (UI/PreviewColumn.lua), which draws plain copies with it.
 function BH.ReminderText(frame, def)
     local text = frame:CreateFontString(nil, "OVERLAY")
-    text:SetFont("Fonts\\FRIZQT__.TTF", 24, "OUTLINE")
+    BH.ApplyReminderTextStyle(text, def)
     text:SetPoint("CENTER", frame, "CENTER", 0, 0)
     text:SetText(def.text)
-    text:SetTextColor(def.color[1], def.color[2], def.color[3], 1)
     return text
+end
+
+-- Font, outline and colour of a reminder's text. The Class Reminder's are
+-- settings (Text Reminders > Class, 2.17, suggested by Xeptor); every other
+-- reminder keeps Friz Quadrata, outlined, in its own colour.
+function BH.ApplyReminderTextStyle(text, def)
+    local s = BH.settings or {}
+    local font, outline = "Fonts\\FRIZQT__.TTF", "OUTLINE"
+    local r, g, b = def.color[1], def.color[2], def.color[3]
+    if def.classFrame then
+        local lsm = GetLSM()
+        local name = s.classReminderFont
+        if lsm and name and name ~= "__default" then
+            font = lsm:Fetch("font", name, true) or font
+        end
+        outline = s.classReminderOutline or "OUTLINE"
+        if outline == "NONE" then outline = "" end
+        local c = s.classReminderColor
+        if s.classReminderCustomColor and c then
+            r, g, b = c.r or 1, c.g or 1, c.b or 1
+        end
+    end
+    if not text:SetFont(font, 24, outline) then
+        text:SetFont("Fonts\\FRIZQT__.TTF", 24, outline)
+    end
+    text:SetTextColor(r, g, b, 1)
+end
+
+function BH:ApplyClassReminderStyle()
+    for _, key in ipairs(self.CLASS_REMINDER_KEYS or {}) do
+        local text = self[key .. "ReminderText"]
+        local def = self.REMINDERS_BY_KEY and self.REMINDERS_BY_KEY[key]
+        if text and def then BH.ApplyReminderTextStyle(text, def) end
+    end
 end
 
 -- The one Class Reminder frame (2.0, user request 2026-10-16). Beacon, Earth
@@ -2524,7 +2565,8 @@ BH.classReminderFrame = classReminderFrame
 function BH:ClassReminderKey()
     local _, class = UnitClass("player")
     for _, key in ipairs(CLASS_REMINDER_KEYS) do
-        if BH.REMINDERS_BY_KEY[key].class == class then return key end
+        local def = BH.REMINDERS_BY_KEY[key]
+        if def.class == class or def.alsoClass == class then return key end
     end
     return "beacon"
 end

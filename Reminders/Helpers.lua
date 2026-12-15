@@ -117,6 +117,15 @@ local LABEL_PLACES = {
     CENTER = { "CENTER",    "CENTER",    0,      0,    "CENTER", false },
 }
 local SIDE_LABEL_WIDTH = 80
+BH.SIDE_LABEL_WIDTH = SIDE_LABEL_WIDTH
+
+-- Whether the label sits beside the icon (LayoutButtons leaves room for it
+-- between columns when the buttons wrap).
+function BH.ButtonLabelIsBeside(vertical)
+    local s = BH.settings or {}
+    local place = LABEL_PLACES[s.buttonLabelAnchor] or LABEL_PLACES[vertical and "RIGHT" or "BOTTOM"]
+    return place[6] == true
+end
 
 function BH.PlaceButtonLabel(btn, size, vertical)
     local s = BH.settings or {}
@@ -882,15 +891,31 @@ local _consumableBuffCache = { food = {}, flask = {} }
 -- "Beledar's Bounty" that differ from the classic "Well Fed" pattern.
 local _consumableBuffNames = { food = {}, flask = {} }
 
-local function BuildConsumableBuffCache()
+-- An item the client has not loaded yet has no spell, and was then left out
+-- until the next login; the cache built at login often missed some, so a buff
+-- from one of them went unrecognised (found by Xeptor, 2.17). Missing items
+-- are now asked for, and the cache rebuilt a few times until all are in.
+local cacheRetries = 0
+local BuildConsumableBuffCache
+local function RetryConsumableBuffCache()
+    BuildConsumableBuffCache()
+    if BH.ScheduleUpdateButtons then BH:ScheduleUpdateButtons() end
+end
+
+function BuildConsumableBuffCache()
     if not BH.consumables then return end
     _consumableBuffCache = { food = {}, flask = {}, augmentRune = {} }
     _consumableBuffNames = { food = {}, flask = {}, augmentRune = {} }
+    local missing = false
     for _, category in ipairs({ "food", "flask", "augmentRune" }) do
         local list = BH.consumables[category]
         if list then
             for _, itemID in ipairs(list) do
                 local spellName, spellID = C_Item.GetItemSpell(itemID)
+                if not spellID and C_Item.RequestLoadItemDataByID then
+                    missing = true
+                    C_Item.RequestLoadItemDataByID(itemID)
+                end
                 if spellID then
                     _consumableBuffCache[category][spellID] = true
                 end
@@ -909,6 +934,12 @@ local function BuildConsumableBuffCache()
             end
         end
     end
+    -- Some IDs on the lists may not exist on this client at all, so this
+    -- gives up after a few tries rather than waiting on them forever.
+    if missing and cacheRetries < 5 then
+        cacheRetries = cacheRetries + 1
+        C_Timer.After(3, RetryConsumableBuffCache)
+    end
 end
 
 -- Scan all HELPFUL auras on the player, calling func(auraData) for each; return
@@ -924,10 +955,41 @@ local function ForEachPlayerBuff(func)
     end
 end
 
+-- Names to recognise food and flask buffs by, in the client's own language.
+-- They were English only ("Well Fed", "Flask"), so on any other client a
+-- food or flask missing from the cache went unseen (German report from
+-- Xeptor, 2.17).
+-- Food: the game's own names for Well Fed (1232585) and Hearty Well Fed
+-- (1305157), read from the client so they come out in its language. Flask:
+-- the one word every flask buff has in that language, read off the Midnight
+-- flask buffs in each locale's SpellName table (build 12.1.7.71423).
+local FLASK_WORD = {
+    enUS = "Flask", enGB = "Flask", deDE = "Fläschchen", frFR = "Flacon",
+    esES = "Frasco", esMX = "Frasco", ptBR = "Frasco", itIT = "Tonico",
+    ruRU = "Настой", koKR = "영약", zhCN = "合剂", zhTW = "精煉藥劑",
+}
+local flaskWord = FLASK_WORD[GetLocale()] or "Flask"
+local foodNames
+local function FoodNames()
+    if foodNames then return foodNames end
+    local names, complete = { "Well Fed", "Hearty" }, true
+    for _, id in ipairs({ 1232585, 1305157 }) do
+        local n = C_Spell.GetSpellName(id)
+        if n then names[#names + 1] = n elseif not BH.IS_FOREVER then complete = false end
+    end
+    if complete then foodNames = names end   -- not loaded yet: try again next time
+    return names
+end
+
 -- Check if the player has any food buff active.
 -- Returns: hasBuff (bool), expirationTime (number|nil; 0 = permanent/charge-based)
 -- Midnight regular food → "Well Fed" buff; hearty food → "Hearty Well Fed" buff.
 local function HasFoodBuff()
+    -- Well Fed itself, by ID, whatever the language.
+    if not BH.IS_FOREVER then
+        local wf = BH.Secrets.GetAuraBySpellID("player", 1232585)
+        if wf then return true, BH.Secrets.SafeAuraExpiration(wf) end
+    end
     -- Primary: direct spellID lookup using the full (unfiltered) aura list.
     -- GetUnitAuraBySpellID("player") checks all auras; GetPlayerAuraBySpellID is
     -- filtered and misses some buff types (same issue as Devotion Aura on paladins).
@@ -944,11 +1006,16 @@ local function HasFoodBuff()
     -- on a secret string throws — SafeAuraName returns nil for those, so the
     -- aura is simply skipped.
     local found, expTime = false, nil
+    local names = FoodNames()
     ForEachPlayerBuff(function(auraData)
         local name = BH.Secrets.SafeAuraName(auraData)
         if not name then return end
-        if name:find("Well Fed") or name:find("Hearty")
-            or _consumableBuffNames.food[name] then
+        local match = _consumableBuffNames.food[name]
+        for i = 1, #names do
+            if match then break end
+            match = name:find(names[i], 1, true) ~= nil
+        end
+        if match then
             found = true
             expTime = BH.Secrets.SafeAuraExpiration(auraData)
             return true  -- stop iterating once a match is found
@@ -975,7 +1042,8 @@ local function HasFlaskBuff()
     ForEachPlayerBuff(function(auraData)
         local name = BH.Secrets.SafeAuraName(auraData)
         if not name then return end
-        if name:find("Flask") or _consumableBuffNames.flask[name] then
+        if name:find(flaskWord, 1, true) or name:find("Flask", 1, true)
+            or _consumableBuffNames.flask[name] then
             found = true
             expTime = BH.Secrets.SafeAuraExpiration(auraData)
             return true

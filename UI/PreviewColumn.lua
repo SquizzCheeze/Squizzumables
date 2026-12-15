@@ -430,7 +430,7 @@ drawers.textreminders = {
                     local f = CreateFrame("Frame", nil, holder)
                     f:SetSize(def.size[1], def.size[2])
                     f:SetPoint("CENTER", holder, "CENTER", 0, 0)
-                    BH.ReminderText(f, def)
+                    local text = BH.ReminderText(f, def)
                     -- The same text on a frame that is never scaled, only for
                     -- measuring (see ReminderWidth).
                     local measureHost = CreateFrame("Frame", nil, host)
@@ -438,7 +438,7 @@ drawers.textreminders = {
                     measureHost:SetAlpha(0)
                     local measure = BH.ReminderText(measureHost, def)
                     holder:Hide()
-                    host.items[key] = { def = def, holder = holder, frame = f, measure = measure }
+                    host.items[key] = { def = def, holder = holder, frame = f, measure = measure, text = text }
                 end
             end
         end
@@ -457,7 +457,22 @@ drawers.textreminders = {
         local keys = REMINDERS_ON_TAB[sel] or {}
         if sel == "class" and BH.ClassReminderKey then keys = { BH:ClassReminderKey() } end
 
-        for _, item in pairs(host.items) do item.holder:Hide() end
+        for _, item in pairs(host.items) do
+            item.holder:Hide()
+            -- The Class Reminder's font, outline and colour are settings:
+            -- restyle when they change, and measure the text again.
+            if item.def.classFrame then
+                local c = s.classReminderColor or {}
+                local sig = table.concat({ tostring(s.classReminderFont), tostring(s.classReminderOutline),
+                    tostring(s.classReminderCustomColor), tostring(c.r), tostring(c.g), tostring(c.b) }, ":")
+                if item.styleSig ~= sig then
+                    BH.ApplyReminderTextStyle(item.text, item.def)
+                    BH.ApplyReminderTextStyle(item.measure, item.def)
+                    item.textW = nil
+                    item.styleSig = sig
+                end
+            end
+        end
 
         -- One fit for the whole tab, so their sizes stay true to each other.
         local widest = 0

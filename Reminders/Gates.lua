@@ -56,6 +56,27 @@ BH.REMINDER_GATES = {
         return specID == def.spec
     end,
 
+    -- No Pet's class gate: Hunters as before (not Survival; on Forever not
+    -- until Call Pet is learned), and Warlocks since 2.17 (suggested by
+    -- Xeptor) once they know a summon, except while mounted or with a demon
+    -- sacrificed (BH.WarlockPetExempt).
+    petClass = function(def)
+        local _, class = UnitClass("player")
+        if class == "HUNTER" then
+            ---@diagnostic disable-next-line: undefined-global
+            local specID = PlayerUtil and PlayerUtil.GetCurrentSpecID and PlayerUtil.GetCurrentSpecID()
+            if specID == def.notSpec then return false end
+            return not BH.IS_FOREVER or BH.PlayerKnowsSpell(def.knowsSpell)
+        elseif class == "WARLOCK" then
+            local knowsOne = false
+            for _, id in ipairs(BH.WARLOCK_SUMMON_IDS) do
+                if BH.PlayerKnowsSpell(id) then knowsOne = true; break end
+            end
+            return knowsOne and not BH.WarlockPetExempt()
+        end
+        return false
+    end,
+
     notSpec = function(def)
         ---@diagnostic disable-next-line: undefined-global
         local specID = PlayerUtil and PlayerUtil.GetCurrentSpecID and PlayerUtil.GetCurrentSpecID()
@@ -404,6 +425,34 @@ end
 -- fix (Revive Pet, not Call Pet) is obvious. Whether the pet is dead is read
 -- through BH.Secrets: should the game ever hide it, the pet counts as alive,
 -- so this can never cry wolf.
+-- Warlock summons: Imp, Voidwalker, Succubus (Sayaad on retail), Felhunter,
+-- Felguard (Forever: Incubus too, and the Felguard rune). Knowing any of
+-- them makes a missing demon worth a reminder.
+BH.WARLOCK_SUMMON_IDS = BH.IS_FOREVER and { 688, 697, 712, 713, 691, 427733 }
+    or { 688, 697, 712, 366222, 691, 30146 }
+
+-- A Warlock without a demon on purpose: mounted (skyriding despawns it),
+-- dead, or with the demon sacrificed for its buff -- Grimoire of Sacrifice on
+-- retail, Demonic Sacrifice's five buffs on Forever. The buff is read out of
+-- combat only (auras can be secret in it) and the last answer kept, so the
+-- reminder cannot flicker on mid-fight.
+local SACRIFICE_AURAS = BH.IS_FOREVER and { 18789, 18790, 18791, 18792 } or { 196099 }
+local sacrificed = false
+local function ReadSacrifice()
+    if BH.Secrets.AurasAreSecret() then return sacrificed end
+    local found = false
+    for _, id in ipairs(SACRIFICE_AURAS) do
+        local aura = BH.Secrets.GetAuraBySpellID("player", id)
+        if aura and not BH.Secrets.IsSecret(aura) then found = true; break end
+    end
+    sacrificed = found
+    return found
+end
+function BH.WarlockPetExempt()
+    if IsMounted() or UnitOnTaxi("player") or UnitIsDeadOrGhost("player") then return true end
+    return ReadSacrifice()
+end
+
 local function PetIsDead()
     if not UnitExists("pet") then return false end
     local dead = UnitIsDead("pet")
@@ -438,9 +487,20 @@ do
     watch:RegisterUnitEvent("UNIT_HEALTH", "pet")
     watch:RegisterUnitEvent("UNIT_FLAGS", "pet")
     watch:RegisterEvent("UNIT_PET")
+    -- Warlocks also stop needing a demon on mounting or sacrificing one.
+    local _, myClass = UnitClass("player")
+    local warlock = myClass == "WARLOCK"
+    if warlock then
+        watch:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+        watch:RegisterUnitEvent("UNIT_AURA", "player")
+        watch:RegisterEvent("PLAYER_DEAD")
+        watch:RegisterEvent("PLAYER_UNGHOST")
+        watch:RegisterEvent("PLAYER_ALIVE")
+    end
     watch:SetScript("OnEvent", function(_, event, unit)
         if event == "UNIT_PET" and unit ~= "player" then return end
         local state = not UnitExists("pet") and "none" or (PetIsDead() and "dead" or "alive")
+        if warlock and BH.WarlockPetExempt() then state = state .. "-exempt" end
         if state == lastState then return end
         lastState = state
         if BH.UpdatePetReminder then BH:UpdatePetReminder() end
