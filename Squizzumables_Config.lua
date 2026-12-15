@@ -76,6 +76,8 @@ BH.defaults = {
         MAGE = {
             { spellID = 1459 },                               -- Arcane Intellect (Intellect)
             { spellID = 31687, petCheck = true, label = "Water Ele" },  -- Summon Water Elemental
+            -- Ice Barrier, while it is down and off cooldown (2.17, suggested by Xeptor).
+            { spellID = 11426, selfBuff = true, readyOnly = true, label = "Ice Barrier" },
         },
         WARRIOR = { spellID = 6673 },     -- Battle Shout (Attack Power)
         DEATHKNIGHT = {
@@ -148,6 +150,12 @@ BH.defaults = {
             -- Healthstone alone, Create Soulwell in a group so it serves everyone.
             -- Everyone else gets the text reminder instead.
             { spellID = 6201, healthstoneCheck = true, label = "Healthstone" },  -- Create Healthstone (swaps to Soulwell in a group)
+            -- Soulstone on yourself, for solo play and Delves: while you have
+            -- none and it is off cooldown (2.17, suggested by Xeptor). Off until
+            -- ticked: in a group the stone usually goes on the healer. Cast at
+            -- [@player], since the spell otherwise goes on a friendly target.
+            { spellID = 20707, selfBuff = true, readyOnly = true, castOnSelf = true, defaultOff = true,
+                label = "Soulstone" },
         },
         HUNTER = {
             { spellID = 883, petCheck = true, callPetCheck = true, label = "Pet 1" },    -- Call Pet 1

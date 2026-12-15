@@ -1110,3 +1110,17 @@ BH.UnitHasBuff                = UnitHasBuff
 BH.GetCoachedAllyExpiration   = GetCoachedAllyExpiration
 BH.HasRealPlayerGroupMember   = HasRealPlayerGroupMember
 BH.BuildConsumableBuffCache   = BuildConsumableBuffCache
+
+-- Whether a spell is off cooldown, the global cooldown aside (class buffs
+-- marked readyOnly). A cooldown the game keeps secret counts as ready: a
+-- button that turns up a little early beats one that never turns up.
+function BH.SpellIsReady(spellID)
+    if not (C_Spell and C_Spell.GetSpellCooldown) then return true end
+    local ok, info = pcall(C_Spell.GetSpellCooldown, spellID)
+    if not ok or not info then return true end
+    local dur = BH.Secrets.SafeNumber(info.duration, nil)
+    local start = BH.Secrets.SafeNumber(info.startTime, nil)
+    if not dur or not start then return true end
+    if dur <= 1.5 then return true end   -- nothing, or the global cooldown
+    return start + dur - GetTime() <= 0
+end

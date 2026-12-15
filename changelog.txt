@@ -27,6 +27,21 @@ Unreleased
   where items the game had not loaded yet were left off until the next
   login. Found by Xeptor on the German client.
 
+- Class Buffs: Ice Barrier for Mages, while it is down and off cooldown
+  (retail and WoW Forever). Suggested by Xeptor.
+
+- Class Buffs: Soulstone for Warlocks, cast on yourself, while you have
+  none and it is off cooldown. Meant for solo play and Delves, so it is off
+  until you tick it. Suggested by Xeptor.
+
+- Text Reminders > Icons: two small icons you place on their own in Edit
+  Mode, each with a size slider. Both off until ticked. Suggested by Xeptor.
+  - Pet Dead: Revive Pet's icon, in red, while your pet is dead (Hunters and
+    Warlocks), in combat too.
+  - Exhaustion Timer: your Exhaustion, Sated or other lust debuff with the
+    time left, so you can see when Bloodlust or Heroism will work on you
+    again. Retail only.
+
 V2.16 (2026-12-08)
 
 - Item Bars: Thalassian Phoenix Oil and Refulgent Whetstone now go in Weapon

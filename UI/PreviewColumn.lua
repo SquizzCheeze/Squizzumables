@@ -415,6 +415,7 @@ end
 local NOTHING_ON_SCREEN = {
     sounds = "Instance sounds play a sound only; nothing shows on screen.",
     feast  = "Feast Announce posts in chat and plays the sound set below; nothing shows on screen.",
+    icons  = "Each icon is its own small frame. Use Unlock Frames or Blizzard's Edit Mode to see and place them.",
 }
 
 drawers.textreminders = {

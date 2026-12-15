@@ -675,9 +675,20 @@ function BH:CollectClassBuffButtons(id, addedItems, class, classBuff_spellIDs_th
                             -- When buff is missing: pass nil so NeedsRefresh knows it's absent.
                             local expArg = hasBuff and (buffExpiration or 0) or nil
                             local needsRefresh = self:NeedsRefresh(buffInfo.spellID, expArg)
+                            -- readyOnly: no button while the spell is on cooldown
+                            -- (Ice Barrier, Soulstone).
+                            if needsRefresh and buffInfo.readyOnly and not BH.SpellIsReady(buffInfo.spellID) then
+                                needsRefresh = false
+                            end
                             if needsRefresh then
                                 local icon = GetSpellIcon(buffInfo.spellID)
-                                if icon then
+                                if icon and buffInfo.castOnSelf then
+                                    local spellName = C_Spell.GetSpellName(buffInfo.spellID)
+                                    self.buttons[id] = CreateButton(id, icon, "Cast on self", "macro",
+                                        "/cast [@player] " .. (spellName or ""), buffInfo.label, buffInfo.header, expArg)
+                                    classBuff_spellIDs_this_pass[buffInfo.spellID] = true
+                                    id = id + 1
+                                elseif icon then
                                     self.buttons[id] = CreateButton(id, icon, "Apply buff", "spell", buffInfo.spellID, buffInfo.label, buffInfo.header, expArg)
                                     classBuff_spellIDs_this_pass[buffInfo.spellID] = true
                                     id = id + 1

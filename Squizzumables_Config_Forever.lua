@@ -220,6 +220,10 @@ BH.defaults.classBuffs = {
         { spellID = 168, aspect = true, replacedBy = 7302, label = "Frost Armor" },
         { spellID = 7302, aspect = true, label = "Ice Armor" },
         { spellID = 6117, aspect = true, label = "Mage Armor" },
+        -- Ice Barrier (Frost talent), while it is down and ready (2.17,
+        -- suggested by Xeptor).
+        { spellID = 11426, selfBuff = true, readyOnly = true, label = "Ice Barrier",
+            buffVariants = { 11426, 13031, 13032, 13033 } },
         -- Off until ticked: it also cuts healing taken, so it is not for every
         -- group. Amplify Magic counts, so the two do not overwrite each other.
         { spellID = 604, perMember = true, defaultOff = true,  -- Dampen Magic

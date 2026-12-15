@@ -412,6 +412,8 @@ local POSITION_PAIRS = {
     { "deathTallyFrame",          "deathTallyPosition" },
     { "targetDistanceFrame",      "targetDistancePosition" },
     { "rotationFrame",            "rotationPosition" },        -- Cooldowns/RotationIcon.lua
+    { "petDeadIconFrame",         "petDeadIconPosition" },     -- Reminders/StatusIcons.lua
+    { "exhaustionIconFrame",      "exhaustionIconPosition" },  -- Reminders/StatusIcons.lua
 }
 
 -- All position keys stored in profiles.
@@ -1285,6 +1287,8 @@ local SCALED_FRAMES = {
     -- deathTallyScale was settable in the Kelerts tab but never re-applied on
     -- login, so the M+ Death Tally always came back at 1.0 after a reload.
     { "deathTallyFrame",          "deathTallyScale" },
+    { "petDeadIconFrame",         "petDeadIconScale" },
+    { "exhaustionIconFrame",      "exhaustionIconScale" },
 }
 -- Not listed here: raidToolsMarkersScale / raidToolsPullReadyScale, which
 -- BH:CreateRaidToolsFrame applies itself when it builds those frames.
@@ -1458,6 +1462,11 @@ local SHORT_BUFF_DEFAULTS = {
     -- Oath of Light (Forever). The tooltip says 1 hour (in game, 2026-12-08),
     -- although the DB2 duration reads 5 minutes; 5 matches the consumables.
     [1328548] = 5,
+    -- Ice Barrier and Soulstone (2.17): only once they are gone. Ice Barrier
+    -- lasts a minute, so the usual 30 would keep the button up the whole
+    -- time; a Soulstone is not worth recasting early.
+    [11426] = 0,
+    [20707] = 0,
 }
 local function DefaultMinDuration(id)
     if SHORT_BUFF_DEFAULTS[id] then return SHORT_BUFF_DEFAULTS[id] end
@@ -2668,6 +2677,8 @@ local MOVABLE_FRAMES = {
       find = "Callouts", posKey = "calloutsFramePosition" },
     { field = "targetDistanceFrame", label = "Target Distance", enabled = "targetDistanceEnabled", find = "Show Target Distance" },
     { field = "rotationFrame",       label = "Rotation Helper", enabled = "rotationEnabled", find = "Show Rotation Icon" },
+    { field = "petDeadIconFrame",    label = "Pet Dead",        enabled = "petDeadIconEnabled", find = "Show Pet Dead Icon" },
+    { field = "exhaustionIconFrame", label = "Exhaustion",      enabled = "exhaustionIconEnabled", find = "Show Exhaustion Timer" },
     -- DataTexts/Panel.lua. Left alone entirely while attached under the
     -- minimap (`skip`), and nudged through its own saver: its free position
     -- lives in the profile settings, not in a posKey.
@@ -2920,6 +2931,9 @@ function BH:SetAllFramesPreview(on)
         end
         if not on and canTouchMouse then classFrame:EnableMouse(false) end
     end
+
+    -- Reminders/StatusIcons.lua: samples in, live state back out.
+    if self.StatusIconsPreview then self:StatusIconsPreview(on) end
 end
 
 -- === Battle Res Counter (Inspired by BigWigs BattleRes) ===

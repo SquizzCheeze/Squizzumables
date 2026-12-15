@@ -112,6 +112,33 @@ local TEXT_REMINDERS = ns.Settings.Describe({
               apply = Update("ApplyClassReminderStyle") },
         },
 
+        -- Reminders/StatusIcons.lua (2.17, suggested by Xeptor). Each is its
+        -- own frame, placed in Edit Mode.
+        icons = {
+            { type = "header", label = "PET DEAD" },
+            { key = "petDeadIconEnabled", type = "check", default = false,
+              label = "Show Pet Dead Icon",
+              tip = "Hunters and Warlocks: Revive Pet's icon, in red, while your pet is dead, until it is "
+                  .. "back. It shows in combat too. Move it with Unlock Frames or Blizzard's Edit Mode.",
+              apply = function() BH:UpdatePetDeadIcon() end },
+            { key = "petDeadIconScale", type = "slider", default = 1.0, scale = 100, min = 50, max = 300, step = 5,
+              label = "Pet Dead Icon Size", tip = "Size of the icon, as a percentage.",
+              when = function(s) return s.petDeadIconEnabled == true end,
+              apply = ScaleApply("petDeadIconFrame") },
+            { type = "divider" },
+            { type = "header", label = "EXHAUSTION" },
+            { key = "exhaustionIconEnabled", type = "check", default = false,
+              label = "Show Exhaustion Timer",
+              tip = "While you have Exhaustion, Sated or another lust debuff, shows it with the time left, "
+                  .. "so you know when Bloodlust or Heroism will work on you again. Retail only. Move it with "
+                  .. "Unlock Frames or Blizzard's Edit Mode.",
+              apply = function() BH:UpdateExhaustionIcon() end },
+            { key = "exhaustionIconScale", type = "slider", default = 1.0, scale = 100, min = 50, max = 300, step = 5,
+              label = "Exhaustion Timer Size", tip = "Size of the icon, as a percentage.",
+              when = function(s) return s.exhaustionIconEnabled == true end,
+              apply = ScaleApply("exhaustionIconFrame") },
+        },
+
         -- Not a class reminder: anyone's gear wears out. Its own sub-tab,
         -- frame, position, scale and lock.
         repair = {
@@ -243,6 +270,7 @@ function BH:BuildTextRemindersTab(parent)
     -- section twice.
     local pages = ns.SubTabs.Create(parent, {
         { key = "class",  label = "Class" },
+        { key = "icons",  label = "Icons" },
         { key = "repair", label = "Repair" },
         { key = "sounds", label = "Instance Sounds" },
         { key = "bags",   label = "Bags" },
@@ -265,6 +293,9 @@ function BH:BuildTextRemindersTab(parent)
 
     NextPage("class")
     yOffset = ns.Settings.AddRows(TEXT_REMINDERS, "class", content, yOffset)
+
+    NextPage("icons")
+    yOffset = ns.Settings.AddRows(TEXT_REMINDERS, "icons", content, yOffset)
 
     NextPage("repair")
     yOffset = ns.Settings.AddRows(TEXT_REMINDERS, "repair", content, yOffset)

@@ -43,6 +43,7 @@ Reminders\Buttons.lua
 Reminders\BuffFlyout.lua
 Reminders\CustomClassBuffs.lua
 Reminders\Gates.lua
+Reminders\StatusIcons.lua
 Reminders\RemindersTab.lua
 Reminders\ClassBuffsTab.lua
 Options\SettingsTab.lua
