@@ -361,20 +361,33 @@ local function Shorten(msg, s)
     return msg
 end
 
+-- The line is rewritten AFTER Blizzard has added it, never on its way in.
+-- This used to replace chat.AddMessage, which put our function in the middle
+-- of Blizzard's chat event handler: everything the handler did after that
+-- call ran tainted, and in an instance, where NPC speech, loot and combat
+-- lines arrive secret, its own strsub/format on them failed under our name,
+-- once per line ("attempt to perform string conversion on a secret string
+-- value", no stack; reported from a Timewalking dungeon, 2.17). Now a
+-- hooksecurefunc post-hook, which leaves the handler's security as it was,
+-- edits the newest line through TransformMessages, the elevation barrier
+-- Blizzard provides for addons that change chat lines
+-- (ScrollingMessageFrameSecureMixin). Shorten is idempotent, so an older
+-- line with the same text being matched again changes nothing.
 local function Wrap(chat)
-    if originals[chat] then return end
-    local add = chat.AddMessage
-    originals[chat] = add
-    chat.AddMessage = function(self, msg, ...)
-        if Active() and type(msg) == "string" and not Secret(msg) then
-            local s = Settings()
-            if s.chShortChannels ~= false or s.chTimeColored then
-                local ok, out = pcall(Shorten, msg, s)
-                if ok then msg = out end
-            end
-        end
-        return add(self, msg, ...)
-    end
+    if originals[chat] or not chat.TransformMessages then return end
+    originals[chat] = true
+    hooksecurefunc(chat, "AddMessage", function(self, msg)
+        if not Active() or type(msg) ~= "string" or Secret(msg) then return end
+        local s = Settings()
+        if not (s.chShortChannels ~= false or s.chTimeColored) then return end
+        local ok, out = pcall(Shorten, msg, s)
+        if not ok or out == msg then return end
+        self:TransformMessages(function(m)
+            return canaccessvalue(m) and m == msg
+        end, function(_, ...)
+            return out, ...
+        end)
+    end)
 end
 
 -- ============================================================================

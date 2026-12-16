@@ -21,6 +21,9 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
+    ["2.18"] = {
+        "Fixed \"secret string value\" errors piling up in dungeons while Short Channel Names or Coloured Timestamps were on.",
+    },
     ["2.17"] = {
         "Auto repair: \"Guild funds first\" now really uses guild funds first.",
         "Reminder buttons: separate horizontal and vertical spacing, and Buttons per Row to wrap them into a grid.",

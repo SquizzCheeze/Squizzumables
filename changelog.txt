@@ -1,47 +1,12 @@
 Squizzumables Changelog
 =======================
 
-V2.17 (2026-12-16)
+Unreleased
 
-Most of this release comes from Xeptor's suggestions and bug reports.
-Thank you, Xeptor!
-
-- Auto repair: "Guild funds first" now uses guild funds. It decided ahead of
-  time whether the guild could pay, from an allowance the game often reports
-  as zero until you have opened the guild bank, and paid with your own gold
-  instead. It now asks the guild to pay and uses your gold only for whatever
-  the guild did not cover.
-
-- Reminder buttons: Button Spacing is now Horizontal Spacing and Vertical
-  Spacing, each down to 0 (it stopped at 5), and the new Buttons per Row
-  wraps the buttons into a grid (a column per N in a vertical layout). 0
-  keeps one line, as before. Suggested by Xeptor.
-
-- Text Reminders > Class: choose the class reminder's font, outline and
-  text colour. Suggested by Xeptor.
-
-- No Pet reminder: now for Warlocks too, once you know a summon. It stays
-  quiet while you are mounted or have a demon sacrificed (Grimoire of
-  Sacrifice; Demonic Sacrifice on WoW Forever). Suggested by Xeptor.
-
-- Food and flask reminders now see the buff in every game language. A food
-  or flask that was not on the list was only recognised by its English
-  name. Squizzumables also misses fewer consumables right after logging in,
-  where items the game had not loaded yet were left off until the next
-  login. Found by Xeptor on the German client.
-
-- Class Buffs: Ice Barrier for Mages, while it is down and off cooldown
-  (retail and WoW Forever). Suggested by Xeptor.
-
-- Class Buffs: Soulstone for Warlocks, cast on yourself, while you have
-  none and it is off cooldown. Meant for solo play and Delves, so it is off
-  until you tick it. Suggested by Xeptor.
-
-- Text Reminders > Icons: two small icons you place on their own in Edit
-  Mode, each with a size slider. Both off until ticked. Suggested by Xeptor.
-  - Pet Dead: Revive Pet's icon, in red, while your pet is dead (Hunters and
-    Warlocks), in combat too.
-  - Exhaustion Timer: your Exhaustion, Sated or other lust debuff with the
-    time left, so you can see when Bloodlust or Heroism will work on you
-    again. Retail only.
-
+- Fixed "attempt to perform string conversion on a secret string value"
+  errors piling up in dungeons (Timewalking reported). Short Channel Names
+  and Coloured Timestamps changed each chat line on its way into the chat
+  window, which in an instance left Blizzard's own chat code unable to
+  handle NPC speech, loot and other lines the game keeps hidden from
+  addons. They now change the line after it has been added. Channel names
+  and timestamps look the same as before.
