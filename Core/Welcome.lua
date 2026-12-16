@@ -21,6 +21,14 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
+    ["2.17"] = {
+        "Auto repair: \"Guild funds first\" now really uses guild funds first.",
+        "Reminder buttons: separate horizontal and vertical spacing, and Buttons per Row to wrap them into a grid.",
+        "New reminders: Ice Barrier (Mage), Soulstone (Warlock, off until ticked) and No Pet for Warlocks.",
+        "Text Reminders > Icons: Pet Dead and Exhaustion Timer icons you place in Edit Mode.",
+        "Class reminder text style, and food/flask reminders that work in every game language.",
+        "Most of this release was suggested by Xeptor. Thank you!",
+    },
     ["2.16"] = {
         "Right-click Guild Invite works again: one click sends the invite.",
         "WoW Forever: consumable reminders now default to 5 minutes before they run out.",

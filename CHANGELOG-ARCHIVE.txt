@@ -8,6 +8,99 @@ history as its release notes. Older sections move here instead of being
 deleted: many carry root-cause writeups worth grepping before assuming a bug
 is fresh. This file is in the .pkgmeta ignore list, so it never ships.
 
+V2.16 (2026-12-08)
+
+- Item Bars: Thalassian Phoenix Oil and Refulgent Whetstone now go in Weapon
+  Oils and Stones. The game files every oil and stone since The War Within as
+  a plain consumable, so they had been landing in Other Consumables. Anything
+  you add to the Weapon Oil list on the Reminders' Items tab goes there too.
+
+- Item Bars: new Healthstones group, right after Potions and on Bar 2 by
+  default, on retail and WoW Forever (every rank). Healthstones had been
+  mixed in with Other Consumables. Mage food and water stay in Food and
+  Drink.
+
+- Right-click menu: Guild Invite works again. The game now blocks addons
+  from sending guild invites, which raised an "action forbidden" error.
+  Clicking it now sends the invite through the game's own /ginvite. In
+  combat it puts /ginvite and the name in your chat box instead; press
+  Enter to send.
+
+- WoW Forever: consumable reminders (food, flasks, augment runes, oils) now
+  default to 5 minutes before a buff runs out instead of 30, since most of
+  those buffs only last 15 minutes. Any value you set yourself on the
+  Reminders' Items tab is kept.
+
+- WoW Forever, Paladin: a reminder button for Oath of Light. While yours is
+  not up on anyone, it swears it on your group's tank, or on yourself if
+  there is no tank. While it is up, the button comes back only in the last
+  5 minutes and re-swears it on whoever has it. You can switch it off or
+  change the time on the Class Buffs tab.
+
+- Removed Squizzumables' own /ginvite command, which hit the same block.
+  The game's built-in /ginvite works the same way.
+
+V2.15 (2026-12-03)
+
+- WoW Forever: add your own class buffs (Class Buffs > Your Own Buffs). Type a
+  spell ID, choose whether it goes on you, your group or the tanks, and it
+  gets a reminder button like the built-in ones, with its own toggle, sound
+  and minimum time. Any rank's ID works. More IDs after a comma also count as
+  having the buff, such as a group version.
+
+- WoW Forever Mages: Frost, Ice and Mage Armor are class buffs. While none is
+  up, each one you know gets a button (Ice Armor takes Frost Armor's place).
+  Dampen Magic is there too, off until you tick it.
+
+V2.14 (2026-12-02)
+
+- WoW Forever flight map: estimated flight times are now close to the real
+  thing. They were worked out from the straight line between flight points
+  and ran 20-40% short; they now follow the length of Blizzard's own path
+  for each leg (taxis fly 30 yards a second along it). A route you have
+  flown still shows the time it really took.
+
+- Objective Tracker skin: Blizzard's header art no longer shows behind the
+  section headers on retail.
+
+- Skins: fixed an error opening the talents on retail, which also left the
+  rest of the talents and spellbook window unskinned.
+
+- Retail profession book: the round border on the profession icons is gone,
+  its skin works again after 12.1.7, and the window can be dragged.
+
+V2.13 (2026-12-01)
+
+- WoW Forever: a bigger flight map (Options > Flight Map). The flight
+  master's map opens in a window you can resize, move, zoom and drag, on
+  the continent's own map art. Flight points show in their faction's
+  colour, and hovering one draws the whole route there. The tooltip gives
+  the flight time: estimated (~) until you have flown that route, then the
+  time it really took. A bar counts the flight down while you fly.
+  Undiscovered and the other faction's flight points can be shown too,
+  with a filter on the map's title bar. "Blizzard's Map" switches back for
+  that flight master. Waits while Enhanced Flight Map Forever is loaded.
+  With the Flight Maps skin on (Skins), it wears the skin like Blizzard's
+  windows do.
+  With Zygor Guides, the flight its route takes is ringed on the map and
+  its route stays drawn, and Zygor's auto-flight and flight records keep
+  working without errors.
+- WoW Forever: your flight points on the world map. The flight points
+  each character has been offered at a flight master are drawn on the
+  continent and zone maps (routes between them optional), with a button at
+  the map's bottom left to hide them.
+
+V2.12 (2026-12-01)
+
+- Ready for patch 12.1.7.
+- Action bars: the Cooldown Numbers setting now applies. The bars followed
+  the game's own "show cooldown numbers" option instead, which is off by
+  default on WoW Forever, so no countdown showed there.
+- Quest window skin: the gold edge round a chosen reward now sits round
+  the reward instead of up and to the left of it.
+- Alerts skin: achievement and other toasts no longer flash Blizzard's
+  glow and shine, the achievement points shield's art is gone (the number
+  stays), and "Achievement Unlocked" is readable on the dark panel.
 V2.11 (2026-11-29)
 
 - Minimap > Dungeon View: in a dungeon or raid with no map of its own
