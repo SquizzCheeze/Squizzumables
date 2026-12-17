@@ -165,6 +165,16 @@ local function GetConfigItemQuality(itemLink, craftingQuality)
     return GetCraftedQuality(itemLink, craftingQuality)
 end
 
+-- The pip atlas: the game's own iconInventory (BH.QualityAtlasFor, Helpers.lua,
+-- which loads after this file but exists by the time a row is built), with
+-- this file's number table only as the fallback. See QualityAtlasFor for why
+-- the number alone drew gold Midnight consumables as silver.
+local function ConfigQualityAtlas(itemLink, craftingQuality)
+    if BH.QualityAtlasFor then return BH.QualityAtlasFor(itemLink, craftingQuality) end
+    local q = GetConfigItemQuality(itemLink, craftingQuality)
+    return q and q > 0 and CONFIG_QUALITY_ATLAS[q] or nil
+end
+
 -- Create a single item row with icon, name, checkbox, and min duration
 ---@param parent table
 ---@param yOffset number
@@ -363,9 +373,9 @@ function BH:CreateItemRow(parent, yOffset, itemID, itemType, className, category
         -- Check for crafted quality by finding item in bags
         local itemLink, craftingQuality = FindItemInBags(itemID)
         if itemLink or craftingQuality then
-            local quality = GetConfigItemQuality(itemLink, craftingQuality)
-            if quality and quality > 0 and CONFIG_QUALITY_ATLAS[quality] then
-                qualityPip:SetAtlas(CONFIG_QUALITY_ATLAS[quality])
+            local atlas = ConfigQualityAtlas(itemLink, craftingQuality)
+            if atlas then
+                qualityPip:SetAtlas(atlas)
                 qualityPip:Show()
             end
         end
@@ -444,9 +454,9 @@ function BH:CreateItemRow(parent, yOffset, itemID, itemType, className, category
             qualityPip:Hide()
             local link, quality = FindItemInBags(itemID)
             if link or quality then
-                local q = GetConfigItemQuality(link, quality)
-                if q and q > 0 and CONFIG_QUALITY_ATLAS[q] then
-                    qualityPip:SetAtlas(CONFIG_QUALITY_ATLAS[q])
+                local atlas = ConfigQualityAtlas(link, quality)
+                if atlas then
+                    qualityPip:SetAtlas(atlas)
                     qualityPip:Show()
                 end
             end

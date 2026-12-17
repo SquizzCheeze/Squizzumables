@@ -65,6 +65,27 @@ local QUALITY_ATLAS = {
     [5] = "Professions-Icon-Quality-12-Tier2-Inv",
 }
 
+-- The pip atlas for an item, asked of the game the way Blizzard's own item
+-- buttons do (ItemButtonTemplate.lua's SetItemCraftingQualityOverlay):
+-- reagent quality first, then crafted quality, and use its iconInventory.
+-- The bare quality NUMBER cannot pick the icon by itself: Midnight's two-tier
+-- items report 1 = silver, 2 = gold, while older five-tier items run 1-5, so
+-- the QUALITY_ATLAS table above drew every gold Midnight flask/oil as silver.
+-- That table stays only as a fallback for when the game gives us nothing.
+local function QualityAtlasFor(itemLink, craftingQuality)
+    if itemLink and C_TradeSkillUI then
+        for _, fn in ipairs({ C_TradeSkillUI.GetItemReagentQualityInfo, C_TradeSkillUI.GetItemCraftedQualityInfo }) do
+            if fn then
+                local ok, info = pcall(fn, itemLink)
+                if ok and type(info) == "table" and info.iconInventory then return info.iconInventory end
+            end
+        end
+    end
+    local quality = GetItemCraftedQualityFromLink(itemLink, craftingQuality)
+    return quality and quality > 0 and QUALITY_ATLAS[quality] or nil
+end
+BH.QualityAtlasFor = QualityAtlasFor
+
 -- Get item name (without quality pip - pip is shown on icon instead)
 local function GetItemNameWithQuality(itemID, itemLink, craftingQuality)
     return C_Item.GetItemNameByID(itemID)
@@ -260,9 +281,9 @@ local function DressButton(btn, texture, tooltip, actionType, actionValue, label
     btn.qualityPip:SetPoint("TOPLEFT", btn.icon, "TOPLEFT", 2, -2)
     btn.qualityPip:Hide()
     if itemLink or craftingQuality then
-        local quality = GetItemCraftedQualityFromLink(itemLink, craftingQuality)
-        if quality and quality > 0 and QUALITY_ATLAS[quality] then
-            btn.qualityPip:SetAtlas(QUALITY_ATLAS[quality])
+        local atlas = QualityAtlasFor(itemLink, craftingQuality)
+        if atlas then
+            btn.qualityPip:SetAtlas(atlas)
             btn.qualityPip:Show()
         end
     end
