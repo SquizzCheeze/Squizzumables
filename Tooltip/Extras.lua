@@ -99,7 +99,9 @@ local function Mythic(tt, unit)
     local r, g, b = 1, 1, 1
     if color then r, g, b = color.r, color.g, color.b end
     tt:AddDoubleLine(DUNGEON_SCORE .. ":", tostring(score), nil, nil, nil, r, g, b)
-    if s.ttMythicBest ~= false and type(info.runs) == "table" and s.ttBetterMythic ~= false and TT.BestRunLine then
+    if s.ttMythicAll ~= false and IsShiftKeyDown() and type(info.runs) == "table" and TT.AllRunsLines then
+        TT.AllRunsLines(tt, info.runs)  -- Shift: every dungeon this season (Tooltip/More.lua)
+    elseif s.ttMythicBest ~= false and type(info.runs) == "table" and s.ttBetterMythic ~= false and TT.BestRunLine then
         TT.BestRunLine(tt, info.runs)   -- stage 3's fuller line (Tooltip/More.lua)
     elseif s.ttMythicBest ~= false and type(info.runs) == "table" then
         local best = 0

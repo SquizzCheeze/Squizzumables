@@ -88,22 +88,14 @@ local function DungeonText(m)
     return text
 end
 
--- Called by Extras.lua's Mythic+ lines in place of its plain best run.
-function TT.BestRunLine(tt, runs)
-    local best
-    for _, run in ipairs(runs) do
-        if Readable(run.mapScore, run.challengeModeID, run.bestRunLevel, run.finishedSuccess)
-                and (not best or run.mapScore > best.mapScore) then
-            best = run
-        end
-    end
-    local m = best and MapInfo(best.challengeModeID)
-    if not (m and best.bestRunLevel and best.bestRunLevel > 0) then return end
-    local level = tostring(best.bestRunLevel)
-    if best.finishedSuccess then
-        local c = C_ChallengeMode.GetSpecificDungeonOverallScoreRarityColor(best.mapScore)
+-- A run's key level: in its score colour with a + per timed upgrade (+++ at
+-- 60% of the timer, ++ at 80%), grey when it was not timed.
+local function RunLevelText(m, run)
+    local level = tostring(run.bestRunLevel)
+    if run.finishedSuccess then
+        local c = C_ChallengeMode.GetSpecificDungeonOverallScoreRarityColor(run.mapScore)
         if c then level = c:WrapTextInColorCode(level) end
-        local ms = best.bestRunDurationMS
+        local ms = run.bestRunDurationMS
         if m.time and m.time > 0 and ms and canaccessvalue(ms) then
             local sec = ms / 1000
             local ups = (sec <= m.time * 0.6 and 3) or (sec <= m.time * 0.8 and 2) or 1
@@ -112,7 +104,64 @@ function TT.BestRunLine(tt, runs)
     else
         level = "|cffaaaaaa" .. level .. "|r"
     end
-    tt:AddDoubleLine("Mythic+ Best Run:", DungeonText(m) .. " " .. level, nil, nil, nil, 1, 1, 1)
+    return level
+end
+
+local function ReadableRun(run)
+    return type(run) == "table"
+        and Readable(run.mapScore, run.challengeModeID, run.bestRunLevel, run.finishedSuccess)
+end
+
+-- Called by Extras.lua's Mythic+ lines in place of its plain best run.
+function TT.BestRunLine(tt, runs)
+    local best
+    for _, run in ipairs(runs) do
+        if ReadableRun(run) and (not best or run.mapScore > best.mapScore) then
+            best = run
+        end
+    end
+    local m = best and MapInfo(best.challengeModeID)
+    if not (m and best.bestRunLevel and best.bestRunLevel > 0) then return end
+    tt:AddDoubleLine("Mythic+ Best Run:", DungeonText(m) .. " " .. RunLevelText(m, best), nil, nil, nil, 1, 1, 1)
+end
+
+-- With Shift: every dungeon of the season, best key and that dungeon's score,
+-- highest score first. The summary only lists dungeons they have a run in, so
+-- the season's map table fills in the rest (shown as a dash, at the bottom).
+function TT.AllRunsLines(tt, runs)
+    local byMap = {}
+    for _, run in ipairs(runs) do
+        if ReadableRun(run) and run.bestRunLevel > 0 then byMap[run.challengeModeID] = run end
+    end
+    local rows = {}
+    local maps = C_ChallengeMode.GetMapTable and C_ChallengeMode.GetMapTable() or {}
+    local seen = {}
+    for _, id in ipairs(maps) do
+        local m = MapInfo(id)
+        if m then rows[#rows + 1] = { m = m, run = byMap[id] }; seen[id] = true end
+    end
+    for id, run in pairs(byMap) do   -- a run on a map the table did not list
+        local m = not seen[id] and MapInfo(id)
+        if m then rows[#rows + 1] = { m = m, run = run } end
+    end
+    if #rows == 0 then return end
+    table.sort(rows, function(a, b)
+        local sa, sb = a.run and a.run.mapScore or -1, b.run and b.run.mapScore or -1
+        if sa ~= sb then return sa > sb end
+        return a.m.name < b.m.name
+    end)
+    for _, row in ipairs(rows) do
+        local right
+        if row.run then
+            local score = math.floor(row.run.mapScore + 0.5)
+            local c = C_ChallengeMode.GetSpecificDungeonOverallScoreRarityColor(row.run.mapScore)
+            local scoreText = c and c:WrapTextInColorCode(tostring(score)) or tostring(score)
+            right = RunLevelText(row.m, row.run) .. "  " .. scoreText
+        else
+            right = "|cff808080-|r"
+        end
+        tt:AddDoubleLine("  " .. DungeonText(row.m), right, 1, 1, 1, 1, 1, 1)
+    end
 end
 
 -- ============================================================================

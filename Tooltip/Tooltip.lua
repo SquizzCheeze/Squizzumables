@@ -156,6 +156,10 @@ TT.SETTINGS = ns.Settings.Describe({
               tip = "Out of combat." },
             { retail = true, key = "ttMythicBest", type = "check", default = true, label = "Best Mythic+ Run",
               when = function(s) return s.ttMythic ~= false end },
+            { retail = true, key = "ttMythicAll", type = "check", default = true, label = "Every Dungeon with Shift",
+              tip = "Hold Shift for each of this season's dungeons: their best key (a + per timed upgrade, grey if "
+                .. "not timed) and that dungeon's score.",
+              when = function(s) return s.ttMythic ~= false end },
             { retail = true, key = "ttMythicColor", type = "check", default = true, label = "Score in Its Colour",
               when = function(s) return s.ttMythic ~= false end },
             { key = "ttMount", type = "check", default = true, label = "Their Mount",
