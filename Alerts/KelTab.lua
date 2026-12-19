@@ -472,7 +472,7 @@ function BH:BuildJustForKelTab(parent)
                 end
             end
             self.kelLustRandomSoundCbs[soundName] = cb
-            rsOrder[#rsOrder + 1] = { cb = cb, sound = soundName, lower = tostring(item.text):lower() }
+            rsOrder[#rsOrder + 1] = { cb = cb, sound = soundName, lower = (tostring(item.text) .. "\n" .. soundName):lower() }
         end
     end
     Relayout()

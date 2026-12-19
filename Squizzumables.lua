@@ -1921,7 +1921,12 @@ local function BuildSoundDropdownItems()
     local names = lsm:List("sound")
     local items = { { text = "None", value = "None" } }
     for _, name in ipairs(names) do
-        table.insert(items, { text = name, value = name })
+        -- Our own sounds show as "SQ: Ducky" rather than "Squizzumables: Ducky",
+        -- which was cut off in the narrow lists. Display only: the value (the
+        -- LibSharedMedia name saved in settings and used by other addons)
+        -- keeps its full prefix.
+        local text = name:gsub("^Squizzumables: ", "SQ: ")
+        table.insert(items, { text = text, value = name })
     end
     return items
 end
