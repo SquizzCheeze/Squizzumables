@@ -414,6 +414,7 @@ local POSITION_PAIRS = {
     { "rotationFrame",            "rotationPosition" },        -- Cooldowns/RotationIcon.lua
     { "petDeadIconFrame",         "petDeadIconPosition" },     -- Reminders/StatusIcons.lua
     { "exhaustionIconFrame",      "exhaustionIconPosition" },  -- Reminders/StatusIcons.lua
+    { "lustIconFrame",            "lustIconPosition" },        -- Reminders/StatusIcons.lua
 }
 
 -- All position keys stored in profiles.
@@ -1289,6 +1290,7 @@ local SCALED_FRAMES = {
     { "deathTallyFrame",          "deathTallyScale" },
     { "petDeadIconFrame",         "petDeadIconScale" },
     { "exhaustionIconFrame",      "exhaustionIconScale" },
+    { "lustIconFrame",            "lustIconScale" },
 }
 -- Not listed here: raidToolsMarkersScale / raidToolsPullReadyScale, which
 -- BH:CreateRaidToolsFrame applies itself when it builds those frames.
@@ -2679,6 +2681,7 @@ local MOVABLE_FRAMES = {
     { field = "rotationFrame",       label = "Rotation Helper", enabled = "rotationEnabled", find = "Show Rotation Icon" },
     { field = "petDeadIconFrame",    label = "Pet Dead",        enabled = "petDeadIconEnabled", find = "Show Pet Dead Icon" },
     { field = "exhaustionIconFrame", label = "Exhaustion",      enabled = "exhaustionIconEnabled", find = "Show Exhaustion Timer" },
+    { field = "lustIconFrame",       label = "Lust Timer",      enabled = "lustIconEnabled", find = "Show Lust Timer" },
     -- DataTexts/Panel.lua. Left alone entirely while attached under the
     -- minimap (`skip`), and nudged through its own saver: its free position
     -- lives in the profile settings, not in a posKey.

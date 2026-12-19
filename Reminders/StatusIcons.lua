@@ -11,6 +11,8 @@
 --     and the rest) with a countdown, so you can see when Bloodlust or
 --     Heroism will work on you again. Information only. The debuffs are
 --     NeverSecret, so the timer reads in combat too.
+--   * Lust emblem (2.18): your faction's emblem with the 40-second haste
+--     buff's time left, read off the same debuff. See its section below.
 --
 -- Plain frames, positioned through POSITION_PAIRS and Edit Mode
 -- (MOVABLE_FRAMES) like the battle res counter, scaled through SCALED_FRAMES.
@@ -128,43 +130,98 @@ local function FindLust()
     end
 end
 
+-- Lust emblem -----------------------------------------------------------------
+-- Your faction's emblem with the haste buff's remaining 40 seconds (2.18,
+-- suggested by Xeptor, who built it as XeptHeldentum). The countdown is
+-- measured from the lust DEBUFF, not the buff: every lust (Bloodlust,
+-- Heroism, Time Warp, Primal Rage, Fury of the Aspects, drums) lands its
+-- debuff at the same moment as its 40-second buff, and the debuffs are
+-- NeverSecret while the buffs' secrecy is unmeasured, so this reads in combat
+-- for certain and needs no buff list. Applied = expiry - duration.
+
+local LUST_BUFF = 40
+
+local lust = MakeIcon("SquizzumablesLustIcon", "lustIconFrame", "SaveLustIconPosition")
+lust:SetSize(64, 64)
+lust.bg:Hide()
+lust.icon:ClearAllPoints()
+lust.icon:SetAllPoints()
+lust.icon:SetTexCoord(0, 1, 0, 1)
+lust.text = lust:CreateFontString(nil, "OVERLAY")
+lust.text:SetFont("Fonts\\FRIZQT__.TTF", 18, "OUTLINE")
+lust.text:SetPoint("CENTER", lust, "CENTER", 0, 0)
+lust.text:SetTextColor(1, 1, 1)
+
+-- The emblem art: the first atlas this client has, then a plain texture, and
+-- the lust spell's own icon for a character with no faction (unaligned
+-- Pandaren). A missing atlas fails silently, hence the GetAtlasInfo test.
+local EMBLEMS = {
+    Alliance = { "MountJournalIcons-Alliance", "QuestPortraitIcon-Alliance", file = "Interface\\FriendsFrame\\PlusManz-Alliance" },
+    Horde    = { "MountJournalIcons-Horde",    "QuestPortraitIcon-Horde",    file = "Interface\\FriendsFrame\\PlusManz-Horde" },
+}
+local function DressEmblem()
+    local set = EMBLEMS[UnitFactionGroup("player") or ""]
+    if set then
+        for _, atlas in ipairs(set) do
+            if C_Texture.GetAtlasInfo(atlas) then lust.icon:SetAtlas(atlas); return end
+        end
+        lust.icon:SetTexture(set.file)
+        return
+    end
+    lust.icon:SetTexture(C_Spell.GetSpellTexture(2825))
+end
+DressEmblem()
+
 local ticker, shownID, shownExp
 local function Tick(force)
-    local f = exh
     if BH.unlockMode and force ~= true then return end
-    if not (BH.settings and BH.settings.exhaustionIconEnabled) then
-        f:Hide()
-        if ticker then ticker:Cancel(); ticker = nil end
-        return
+    local s = BH.settings or {}
+    local wantExh, wantLust = s.exhaustionIconEnabled == true, s.lustIconEnabled == true
+    local id, exp, dur
+    if wantExh or wantLust then id, exp, dur = FindLust() end
+    local now = GetTime()
+
+    local left = exp and (exp - now) or 0
+    if wantExh and id and left > 0 then
+        exh:EnableMouse(false)
+        if id ~= shownID or exp ~= shownExp then
+            shownID, shownExp = id, exp
+            exh.icon:SetTexture(C_Spell.GetSpellTexture(id))
+            if dur and dur > 0 then exh.cd:SetCooldown(exp - dur, dur) else exh.cd:Clear() end
+        end
+        exh.text:SetFormattedText("%d:%02d", math.floor(left / 60), math.floor(left % 60))
+        exh:Show()
+    else
+        exh:Hide(); shownID, shownExp = nil, nil
     end
-    f:EnableMouse(false)
-    local id, exp, dur = FindLust()
-    local left = exp and (exp - GetTime()) or 0
-    if not id or left <= 0 then
-        f:Hide(); shownID, shownExp = nil, nil
-        if ticker then ticker:Cancel(); ticker = nil end
-        return
+
+    local buffLeft = (exp and dur and dur > 0) and (exp - dur + LUST_BUFF - now) or 0
+    if wantLust and id and buffLeft > 0 then
+        lust:EnableMouse(false)
+        lust.text:SetFormattedText("%d:%02d", math.floor(buffLeft / 60), math.floor(buffLeft % 60))
+        lust:Show()
+    else
+        lust:Hide()
     end
-    if id ~= shownID or exp ~= shownExp then
-        shownID, shownExp = id, exp
-        f.icon:SetTexture(C_Spell.GetSpellTexture(id))
-        if dur and dur > 0 then f.cd:SetCooldown(exp - dur, dur) else f.cd:Clear() end
-    end
-    f.text:SetFormattedText("%d:%02d", math.floor(left / 60), math.floor(left % 60))
-    f:Show()
+
+    if not (exh:IsShown() or lust:IsShown()) and ticker then ticker:Cancel(); ticker = nil end
 end
 
 function BH:UpdateExhaustionIcon(force)
     Tick(force)
-    if exh:IsShown() and not ticker then ticker = C_Timer.NewTicker(0.25, Tick) end
+    if (exh:IsShown() or lust:IsShown()) and not ticker then ticker = C_Timer.NewTicker(0.25, Tick) end
 end
+BH.UpdateLustIcon = BH.UpdateExhaustionIcon
 
 do
     local watch = CreateFrame("Frame")
     watch:RegisterUnitEvent("UNIT_AURA", "player")
     watch:RegisterEvent("PLAYER_ENTERING_WORLD")
-    watch:SetScript("OnEvent", function()
-        if BH.settings and BH.settings.exhaustionIconEnabled and not ticker then
+    watch:RegisterEvent("NEUTRAL_FACTION_SELECT_RESULT")   -- a Pandaren picking a side
+    watch:SetScript("OnEvent", function(_, event)
+        if event ~= "UNIT_AURA" then DressEmblem() end
+        local s = BH.settings
+        if s and (s.exhaustionIconEnabled or s.lustIconEnabled) and not ticker then
             BH:UpdateExhaustionIcon()
         end
     end)
@@ -180,8 +237,11 @@ function BH:StatusIconsPreview(on)
         exh.cd:Clear()
         exh.text:SetText("9:42")
         shownID, shownExp = nil, nil
+        DressEmblem()
+        lust.text:SetText("0:39")
     else
         exh.text:SetText("")
+        lust.text:SetText("")
         self:UpdatePetDeadIcon(true)
         self:UpdateExhaustionIcon(true)
     end

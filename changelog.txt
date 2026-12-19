@@ -3,6 +3,18 @@ Squizzumables Changelog
 
 Unreleased
 
+- New Lust Timer (Kelerts > Lust Alert, off by default): your faction's
+  emblem, blue for Alliance and red for Horde, with the time left on
+  Bloodlust, Heroism, Time Warp, Primal Rage, Fury of the Aspects or drums,
+  whoever cast it. Shows in combat, disappears when the 40 seconds are up,
+  and pairs with the Exhaustion Timer. Move it with Unlock Frames or Edit
+  Mode; it has its own size slider. Suggested by Xeptor.
+- Hold Shift over a player, out of combat, for every Mythic+ dungeon this
+  season: their best key, with a + per timed upgrade, and that dungeon's
+  score. Tooltip > Extras > Every Dungeon with Shift.
+- Consumable reminder buttons showed the silver quality pip on gold flasks,
+  oils and other Midnight consumables. They now show the right one.
+
 - Fixed "attempt to perform string conversion on a secret string value"
   errors piling up in dungeons (Timewalking reported). Short Channel Names
   and Coloured Timestamps changed each chat line on its way into the chat

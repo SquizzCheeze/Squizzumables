@@ -137,6 +137,8 @@ local TEXT_REMINDERS = ns.Settings.Describe({
               label = "Exhaustion Timer Size", tip = "Size of the icon, as a percentage.",
               when = function(s) return s.exhaustionIconEnabled == true end,
               apply = ScaleApply("exhaustionIconFrame") },
+            -- The Lust Timer emblem (same file) is set on the Kelerts page's
+            -- Lust Alert tab, beside the alert it belongs with.
         },
 
         -- Not a class reminder: anyone's gear wears out. Its own sub-tab,

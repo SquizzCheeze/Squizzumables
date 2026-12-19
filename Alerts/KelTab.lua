@@ -50,6 +50,24 @@ local KELERTS = ns.Settings.Describe({
                   if BH.kelAlertFrame then BH.kelAlertFrame:SetScale(v) end
               end },
         },
+        -- Lust Alert > Lust Timer: your faction's emblem with the 40-second
+        -- haste buff's time left (Reminders/StatusIcons.lua; suggested by
+        -- Xeptor). Independent of the alert above: it works with the alert off.
+        lustTimer = {
+            { key = "lustIconEnabled", type = "check", default = false,
+              label = "Show Lust Timer",
+              tip = "Your faction's emblem with the time left on Bloodlust, Heroism, Time Warp, Primal Rage, "
+                  .. "Fury of the Aspects or drums, from whoever cast it. Pairs with the Exhaustion Timer "
+                  .. "(Text Reminders > Icons), which shows when it works on you again. Shows in combat, "
+                  .. "and works with the alert above turned off. Retail only. Move it with Unlock Frames or "
+                  .. "Blizzard's Edit Mode.",
+              apply = function() BH:UpdateLustIcon() end },
+            { key = "lustIconScale", type = "slider", default = 1.0, scale = 100, min = 50, max = 300, step = 5,
+              width = 220,
+              label = "Lust Timer Size %", tip = "Size of the emblem, as a percentage.",
+              when = function(s) return s.lustIconEnabled == true end,
+              apply = function(v) if BH.lustIconFrame then BH.lustIconFrame:SetScale(v) end end },
+        },
         -- CDM Alerts: hide ALL of Blizzard's spell alert art (the proc
         -- overlays round the screen centre), not just the buffs given an
         -- image. Off by default.
@@ -407,6 +425,21 @@ function BH:BuildJustForKelTab(parent)
     self.kelOpacitySlider = opacitySlider
     ns.Rows.AddTooltip(opacitySlider, "Alert Opacity %", "Transparency of the alert image.")
     yOffset = yOffset - 50
+
+    -- Lust Timer (Reminders/StatusIcons.lua, 2.18). Its own small frame, not
+    -- part of the alert image: the image fades after its duration and can be
+    -- turned off, while the countdown has to stay up for all 40 seconds.
+    do
+        local div = CreateSQDivider(content, yOffset)
+        div:SetPoint("TOPLEFT", content, "TOPLEFT", leftPad, yOffset)
+        yOffset = yOffset - 18
+    end
+    local ltHdr = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    ltHdr:SetPoint("TOPLEFT", content, "TOPLEFT", leftPad, yOffset)
+    ltHdr:SetText("LUST TIMER")
+    ns.ApplyAccent(ltHdr, "text")
+    yOffset = yOffset - 20
+    yOffset = ns.Settings.AddRows(KELERTS, "lustTimer", content, yOffset)
 
     -- "Lock alert image position" used to live here. The alert is click-through
     -- unconditionally now, so the checkbox had nothing left to control: it is
