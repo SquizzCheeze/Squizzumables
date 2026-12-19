@@ -10,6 +10,10 @@ Unreleased
   and pairs with the Exhaustion Timer. Move it with Unlock Frames or Edit
   Mode; it has its own size and opacity sliders (opacity goes up to 300%
   to make Blizzard's see-through emblem solid). Suggested by Xeptor.
+- The Lust Alert's Randomize Sound list no longer runs down the page for
+  several screens: the sounds sit in a short box of their own that scrolls,
+  in two columns, with a filter and a count of how many are ticked. Select
+  All ticks only the sounds the filter shows.
 - Hold Shift over a player, out of combat, for every Mythic+ dungeon this
   season: their best key, with a + per timed upgrade, and that dungeon's
   score. Tooltip > Extras > Every Dungeon with Shift.

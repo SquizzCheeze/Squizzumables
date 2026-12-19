@@ -367,14 +367,17 @@ function BH:BuildJustForKelTab(parent)
     rsSelectAllBtn:SetPoint("TOPLEFT", content, "TOPLEFT", leftPad, yOffset)
     rsSelectAllBtn:SetScript("OnClick", function()
         local rs = GetOrCreateRandomSoundsTable()
+        -- With a filter typed, only the sounds it shows (IsShown is the row's
+        -- own flag, which only the filter clears).
         for _, item in ipairs(rsItems) do
-            if item.value ~= "None" then
+            local cb = item.value ~= "None" and self.kelLustRandomSoundCbs[item.value]
+            if cb and cb:IsShown() then
                 rs[item.value] = true
-                local cb = self.kelLustRandomSoundCbs[item.value]
-                if cb then cb:SetChecked(true) end
+                cb:SetChecked(true)
             end
         end
         BH:SaveSettings()
+        if self.kelLustRandomSoundCount then self.kelLustRandomSoundCount() end
     end)
 
     local rsSelectNoneBtn = CreateSQButton(content, "Select None", 90, 20)
@@ -385,23 +388,96 @@ function BH:BuildJustForKelTab(parent)
             cb:SetChecked(false)
         end
         BH:SaveSettings()
+        if self.kelLustRandomSoundCount then self.kelLustRandomSoundCount() end
     end)
+    -- The pick list. It used to be one checkbox per sound straight down the
+    -- page, and with every LibSharedMedia sound listed that ran to several
+    -- screens before the Alert Frame and Lust Timer options. Now it is a
+    -- fixed-height box that scrolls on its own, two columns, with a filter and
+    -- a count of what is ticked, so the rest of the page stays close.
+    local rsCount = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    rsCount:SetPoint("LEFT", rsSelectNoneBtn, "RIGHT", 10, 0)
+    rsCount:SetTextColor(SQ_COLORS.textDim[1], SQ_COLORS.textDim[2], SQ_COLORS.textDim[3])
     yOffset = yOffset - 28
+
+    local rsFilterLbl = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    rsFilterLbl:SetPoint("TOPLEFT", content, "TOPLEFT", leftPad, yOffset - 3)
+    rsFilterLbl:SetText("Filter:")
+    rsFilterLbl:SetTextColor(SQ_COLORS.textDim[1], SQ_COLORS.textDim[2], SQ_COLORS.textDim[3])
+    local rsFilter = CreateSQEditBox(content, 200, 20, { maxLetters = 40 })
+    rsFilter:SetPoint("LEFT", rsFilterLbl, "RIGHT", 6, 0)
+    rsFilter:SetScript("OnEnterPressed", function(box) box:ClearFocus() end)
+    rsFilter:SetScript("OnEscapePressed", function(box) box:SetText(""); box:ClearFocus() end)
+    ns.Rows.AddTooltip(rsFilter, "Filter", "Only list sounds whose name contains this text. Ticks are kept while hidden.")
+    yOffset = yOffset - 26
+
+    local BOX_W, BOX_H, ROW_H = 372, 200, 20
+    local COL_W = math.floor((BOX_W - 30) / 2)
+    local rsBox = CreateFrame("Frame", nil, content, "BackdropTemplate")
+    rsBox:SetSize(BOX_W, BOX_H)
+    rsBox:SetPoint("TOPLEFT", content, "TOPLEFT", leftPad, yOffset)
+    ns.ApplySQBackdrop(rsBox, SQ_COLORS.control)
+    local rsScroll = CreateFrame("ScrollFrame", nil, rsBox, "UIPanelScrollFrameTemplate")
+    rsScroll:SetPoint("TOPLEFT", 6, -6)
+    rsScroll:SetPoint("BOTTOMRIGHT", -26, 6)
+    ns.TuneScrollStep(rsScroll, ROW_H * 2)
+    local rsChild = CreateFrame("Frame", nil, rsScroll)
+    rsChild:SetSize(BOX_W - 32, 1)
+    rsScroll:SetScrollChild(rsChild)
+
+    local rsOrder = {}   -- the checkboxes in list order, for the filter's relayout
+    local function UpdateCount()
+        local n, total = 0, #rsOrder
+        local rs = CurrentAlert() and CurrentAlert().randomSounds
+        if type(rs) == "table" then
+            for _, row in ipairs(rsOrder) do if rs[row.sound] then n = n + 1 end end
+        end
+        rsCount:SetText(n .. " of " .. total .. " ticked")
+    end
+    self.kelLustRandomSoundCount = UpdateCount
+
+    local function Relayout()
+        local q = (rsFilter:GetText() or ""):lower()
+        local i = 0
+        for _, row in ipairs(rsOrder) do
+            local show = q == "" or row.lower:find(q, 1, true) ~= nil
+            row.cb:SetShown(show)
+            if show then
+                row.cb:ClearAllPoints()
+                row.cb:SetPoint("TOPLEFT", rsChild, "TOPLEFT", (i % 2) * COL_W, -math.floor(i / 2) * ROW_H)
+                i = i + 1
+            end
+        end
+        rsChild:SetHeight(math.max(1, math.ceil(i / 2) * ROW_H))
+        rsScroll:SetVerticalScroll(0)
+    end
+    rsFilter:HookScript("OnTextChanged", Relayout)
 
     for _, item in ipairs(rsItems) do
         if item.value ~= "None" then
             local soundName = item.value
-            local cb = CreateSQCheckbox(content, item.text, function(checked)
+            local cb = CreateSQCheckbox(rsChild, item.text, function(checked)
                 local rs = GetOrCreateRandomSoundsTable()
                 rs[soundName] = checked and true or nil
                 BH:SaveSettings()
+                UpdateCount()
             end)
-            cb:SetPoint("TOPLEFT", content, "TOPLEFT", leftPad, yOffset)
+            cb:SetSize(COL_W - 4, ROW_H)
+            -- Keep a long name inside its column instead of running into the next.
+            for _, region in ipairs({ cb:GetRegions() }) do
+                if region.GetObjectType and region:GetObjectType() == "FontString" then
+                    region:SetWidth(COL_W - 30)
+                    region:SetWordWrap(false)
+                    region:SetJustifyH("LEFT")
+                end
+            end
             self.kelLustRandomSoundCbs[soundName] = cb
-            yOffset = yOffset - 20
+            rsOrder[#rsOrder + 1] = { cb = cb, sound = soundName, lower = tostring(item.text):lower() }
         end
     end
-    yOffset = yOffset - 8
+    Relayout()
+    UpdateCount()
+    yOffset = yOffset - BOX_H - 12
 
     -- ── ALERT FRAME ────────────────────────────────────────────────────────
     --
@@ -602,6 +678,7 @@ function BH:RefreshJustForKelTab()
         for soundName, cb in pairs(self.kelLustRandomSoundCbs) do
             cb:SetChecked(type(rs) == "table" and rs[soundName] or false)
         end
+        if self.kelLustRandomSoundCount then self.kelLustRandomSoundCount() end
     end
 
     -- Alert frame controls
