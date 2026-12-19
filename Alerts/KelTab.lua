@@ -67,6 +67,13 @@ local KELERTS = ns.Settings.Describe({
               label = "Lust Timer Size %", tip = "Size of the emblem, as a percentage.",
               when = function(s) return s.lustIconEnabled == true end,
               apply = function(v) if BH.lustIconFrame then BH.lustIconFrame:SetScale(v) end end },
+            { key = "lustIconAlpha", type = "slider", default = 1.0, scale = 100, min = 10, max = 300, step = 5,
+              width = 220,
+              label = "Lust Timer Opacity %",
+              tip = "How solid the emblem is. Blizzard's emblem art is partly see-through, so above 100% extra "
+                  .. "copies are layered on top to fill it in; 200% to 300% makes it fully solid.",
+              when = function(s) return s.lustIconEnabled == true end,
+              apply = function() if BH.ApplyLustIconAlpha then BH.ApplyLustIconAlpha() end end },
         },
         -- CDM Alerts: hide ALL of Blizzard's spell alert art (the proc
         -- overlays round the screen centre), not just the buffs given an

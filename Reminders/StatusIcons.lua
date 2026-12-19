@@ -147,6 +147,28 @@ lust.bg:Hide()
 lust.icon:ClearAllPoints()
 lust.icon:SetAllPoints()
 lust.icon:SetTexCoord(0, 1, 0, 1)
+-- Opacity (lustIconAlpha, 0.1-3.0). Blizzard's emblem art is itself partly
+-- see-through, so at 1.0 it can still look faint and plain frame alpha cannot
+-- go higher. Past 1.0 extra copies of the emblem are stacked on top (two
+-- layers at 0.5 cover what one cannot), up to three layers in all.
+lust.layers = { lust.icon }
+for i = 2, 3 do
+    local t = lust:CreateTexture(nil, "ARTWORK", nil, i)
+    t:SetAllPoints()
+    t:Hide()
+    lust.layers[i] = t
+end
+local function ApplyLustAlpha()
+    local v = tonumber(BH.settings and BH.settings.lustIconAlpha) or 1.0
+    v = math.max(0.1, math.min(3, v))
+    for i, t in ipairs(lust.layers) do
+        local a = math.max(0, math.min(1, v - (i - 1)))
+        t:SetAlpha(a)
+        t:SetShown(i == 1 or a > 0)
+    end
+end
+BH.ApplyLustIconAlpha = ApplyLustAlpha
+
 lust.text = lust:CreateFontString(nil, "OVERLAY")
 lust.text:SetFont("Fonts\\FRIZQT__.TTF", 18, "OUTLINE")
 lust.text:SetPoint("CENTER", lust, "CENTER", 0, 0)
@@ -159,16 +181,22 @@ local EMBLEMS = {
     Alliance = { "MountJournalIcons-Alliance", "QuestPortraitIcon-Alliance", file = "Interface\\FriendsFrame\\PlusManz-Alliance" },
     Horde    = { "MountJournalIcons-Horde",    "QuestPortraitIcon-Horde",    file = "Interface\\FriendsFrame\\PlusManz-Horde" },
 }
-local function DressEmblem()
+local function EmblemArt()
     local set = EMBLEMS[UnitFactionGroup("player") or ""]
     if set then
         for _, atlas in ipairs(set) do
-            if C_Texture.GetAtlasInfo(atlas) then lust.icon:SetAtlas(atlas); return end
+            if C_Texture.GetAtlasInfo(atlas) then return "atlas", atlas end
         end
-        lust.icon:SetTexture(set.file)
-        return
+        return "file", set.file
     end
-    lust.icon:SetTexture(C_Spell.GetSpellTexture(2825))
+    return "file", C_Spell.GetSpellTexture(2825)
+end
+local function DressEmblem()
+    local kind, art = EmblemArt()
+    for _, t in ipairs(lust.layers) do
+        if kind == "atlas" then t:SetAtlas(art) else t:SetTexture(art) end
+    end
+    ApplyLustAlpha()
 end
 DressEmblem()
 
