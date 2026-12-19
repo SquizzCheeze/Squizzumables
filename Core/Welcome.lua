@@ -22,6 +22,10 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
     ["2.18"] = {
+        "New Lust Timer (Kelerts > Lust Alert, off until ticked): your faction's emblem counting down Bloodlust, Heroism and the rest. Xeptor's idea, thank you!",
+        "Hold Shift over a player for every Mythic+ dungeon this season: their best key and its score.",
+        "Gold flasks and oils show their gold quality pip on the reminder buttons again.",
+        "The random lust sound list is a short box with a filter, and our sounds show as \"SQ: ...\".",
         "Fixed \"secret string value\" errors piling up in dungeons while Short Channel Names or Coloured Timestamps were on.",
     },
     ["2.17"] = {

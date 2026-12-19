@@ -1,6 +1,6 @@
 -- Reminders/StatusIcons.lua
 -- Two small icons, each placed on its own (Text Reminders > Icons; 2.17,
--- suggested by Xeptor, who built both in his own copy):
+-- suggested by Xeptor, who built both in their own copy):
 --
 --   * Pet Dead: Revive Pet's icon while your main pet is dead (Hunter) or
 --     your demon is (Warlock), until it is back. The class reminder already
