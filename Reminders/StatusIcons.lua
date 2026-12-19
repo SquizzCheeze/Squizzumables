@@ -147,14 +147,16 @@ lust.bg:Hide()
 lust.icon:ClearAllPoints()
 lust.icon:SetAllPoints()
 lust.icon:SetTexCoord(0, 1, 0, 1)
--- Opacity (lustIconAlpha, 0.1-3.0). Blizzard's emblem art is itself partly
--- see-through, so at 1.0 it can still look faint and plain frame alpha cannot
--- go higher. Past 1.0 extra copies of the emblem are stacked on top (two
--- layers at 0.5 cover what one cannot), up to three layers in all.
+-- Opacity / brightness (lustIconAlpha, 0.1-3.0). Up to 1.0 it is plain
+-- opacity. Blizzard's emblem art is a muted, dark red or blue, so beyond that
+-- the extra copies are drawn with ADD blending: each one brightens the emblem
+-- rather than stacking more of the same dark colour (stacking was tried first
+-- and 300% still looked faint, user report 2026-12-19).
 lust.layers = { lust.icon }
 for i = 2, 3 do
     local t = lust:CreateTexture(nil, "ARTWORK", nil, i)
     t:SetAllPoints()
+    t:SetBlendMode("ADD")
     t:Hide()
     lust.layers[i] = t
 end
@@ -174,20 +176,38 @@ lust.text:SetFont("Fonts\\FRIZQT__.TTF", 18, "OUTLINE")
 lust.text:SetPoint("CENTER", lust, "CENTER", 0, 0)
 lust.text:SetTextColor(1, 1, 1)
 
--- The emblem art: the first atlas this client has, then a plain texture, and
--- the lust spell's own icon for a character with no faction (unaligned
--- Pandaren). A missing atlas fails silently, hence the GetAtlasInfo test.
-local EMBLEMS = {
-    Alliance = { "MountJournalIcons-Alliance", "QuestPortraitIcon-Alliance", file = "Interface\\FriendsFrame\\PlusManz-Alliance" },
-    Horde    = { "MountJournalIcons-Horde",    "QuestPortraitIcon-Horde",    file = "Interface\\FriendsFrame\\PlusManz-Horde" },
+-- The emblem art (lustIconStyle). The chosen style first, then the others in
+-- STYLE_ORDER, then the lust spell's own icon for a character with no faction
+-- (unaligned Pandaren). A missing atlas fails silently, hence GetAtlasInfo.
+-- Every name is from the live UI source; how each looks can only be judged in
+-- game, which is why it is a choice.
+local EMBLEM_STYLES = {
+    crest    = { Alliance = "MountJournalIcons-Alliance", Horde = "MountJournalIcons-Horde" },
+    pvp      = { Alliance = "UI-HUD-UnitFrame-Player-PVP-AllianceIcon", Horde = "UI-HUD-UnitFrame-Player-PVP-HordeIcon" },
+    portrait = { Alliance = "QuestPortraitIcon-Alliance", Horde = "QuestPortraitIcon-Horde" },
+    classic  = { file = true, Alliance = "Interface\\FriendsFrame\\PlusManz-Alliance", Horde = "Interface\\FriendsFrame\\PlusManz-Horde" },
+}
+local STYLE_ORDER = { "crest", "pvp", "portrait", "classic" }
+BH.LUST_EMBLEM_STYLES = {
+    { text = "Faction Crest",  value = "crest" },
+    { text = "PvP Badge",      value = "pvp" },
+    { text = "Quest Portrait", value = "portrait" },
+    { text = "Classic Emblem", value = "classic" },
 }
 local function EmblemArt()
-    local set = EMBLEMS[UnitFactionGroup("player") or ""]
-    if set then
-        for _, atlas in ipairs(set) do
-            if C_Texture.GetAtlasInfo(atlas) then return "atlas", atlas end
+    local faction = UnitFactionGroup("player")
+    if faction ~= "Alliance" and faction ~= "Horde" then
+        return "file", C_Spell.GetSpellTexture(2825)
+    end
+    local order = { BH.settings and BH.settings.lustIconStyle }
+    for _, k in ipairs(STYLE_ORDER) do order[#order + 1] = k end
+    for _, k in ipairs(order) do
+        local st = EMBLEM_STYLES[k]
+        local art = st and st[faction]
+        if art then
+            if st.file then return "file", art end
+            if C_Texture.GetAtlasInfo(art) then return "atlas", art end
         end
-        return "file", set.file
     end
     return "file", C_Spell.GetSpellTexture(2825)
 end
@@ -198,6 +218,7 @@ local function DressEmblem()
     end
     ApplyLustAlpha()
 end
+BH.DressLustEmblem = DressEmblem
 DressEmblem()
 
 local ticker, shownID, shownExp
