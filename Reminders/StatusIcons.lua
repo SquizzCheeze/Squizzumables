@@ -187,7 +187,7 @@ local EMBLEM_STYLES = {
     portrait = { Alliance = "QuestPortraitIcon-Alliance", Horde = "QuestPortraitIcon-Horde" },
     classic  = { file = true, Alliance = "Interface\\FriendsFrame\\PlusManz-Alliance", Horde = "Interface\\FriendsFrame\\PlusManz-Horde" },
 }
-local STYLE_ORDER = { "crest", "pvp", "portrait", "classic" }
+local STYLE_ORDER = { "classic", "crest", "pvp", "portrait" }   -- classic: the default (user pick 2026-12-19)
 BH.LUST_EMBLEM_STYLES = {
     { text = "Faction Crest",  value = "crest" },
     { text = "PvP Badge",      value = "pvp" },
