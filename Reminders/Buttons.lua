@@ -323,9 +323,14 @@ function BH:CollectClassBuffButtons(id, addedItems, class, classBuff_spellIDs_th
                             local isSelf = targetUnit == "player"
                             local who = isSelf and "player" or UnitName(targetUnit)
                             if who then
+                                -- Target the UNIT TOKEN, never the name: on Forever
+                                -- names carry surnames and [@Name] did not resolve,
+                                -- so the cast fell through to the current target
+                                -- (user report 2026-12-20). The buttons rebuild on
+                                -- GROUP_ROSTER_UPDATE, so the token stays right.
                                 self.buttons[id] = CreateButton(id, icon,
                                     isSelf and "Cast on self" or ("Cast on " .. who), "macro",
-                                    "/cast [@" .. who .. "] " .. spellName, oath.label,
+                                    "/cast [@" .. targetUnit .. "] " .. spellName, oath.label,
                                     isSelf and "Self" or who, expArg)
                                 classBuff_spellIDs_this_pass[oath.spellID] = true
                                 id = id + 1
