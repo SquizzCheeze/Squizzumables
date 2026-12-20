@@ -1,6 +1,12 @@
 Squizzumables Changelog
 =======================
 
+V2.19 (2026-12-20)
+
+- WoW Forever: the Oath of Light button cast on your current target
+  instead of the tank it named, unless you targeted them first. It now
+  aims at the group member directly.
+
 V2.18 (2026-12-19)
 
 The Lust Timer is Xeptor's idea, from their XeptHeldentum addon, built and

@@ -21,6 +21,9 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
+    ["2.19"] = {
+        "WoW Forever Paladins: the Oath of Light button now swears it on your tank without you having to target them first.",
+    },
     ["2.18"] = {
         "New Lust Timer (Kelerts > Lust Alert, off until ticked): your faction's emblem counting down Bloodlust, Heroism and the rest. Xeptor's idea, thank you!",
         "Hold Shift over a player for every Mythic+ dungeon this season: their best key and its score.",
