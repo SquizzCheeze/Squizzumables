@@ -25,6 +25,8 @@ local RELEASE_NOTES = {
         "New Ice Barrier and Soulstone icons, and Hunters can click Pet Dead to revive: all three clickable in combat. Xeptor's work, thank you!",
         "Each of those icons has a slider for how visible it stays in combat while nothing is needed.",
         "Masque can skin the status icons.",
+        "The PET DEAD text now shows everywhere, like the Pet Dead icon.",
+        "Lust Timer emblems in their strong original colours, with Faction Crest as the default.",
     },
     ["2.19"] = {
         "WoW Forever Paladins: the Oath of Light button now swears it on your tank without you having to target them first.",

@@ -1,7 +1,7 @@
 Squizzumables Changelog
 =======================
 
-V2.20
+V2.20 (2026-12-21)
 
 These are Xeptor's improvements, built and tested in their own copy with
 Shamans of both factions, a Frost Mage, a Warlock and a Beast Mastery
