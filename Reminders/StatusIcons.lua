@@ -121,10 +121,20 @@ local function SyncClickSpot(icon)
     end
     -- GetCenter and GetWidth are in the icon's own (scaled) space.
     local ratio = icon:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    b:ClearAllPoints()
-    b:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * ratio, y * ratio)
-    b:SetSize(icon:GetWidth() * ratio, icon:GetHeight() * ratio)
-    b:SetAttribute("spell", C_Spell.GetSpellName(icon.spellID) or icon.spellID)   -- by name: Forever casts the highest rank
+    -- Only when something changed. This runs four times a second, and
+    -- ClearAllPoints drops the button from under the cursor for a moment:
+    -- clicks that landed then did nothing, and the hover highlight on your
+    -- character (the spot carries unit = player) flashed on and off.
+    local px, py = x * ratio, y * ratio
+    local w, h = icon:GetWidth() * ratio, icon:GetHeight() * ratio
+    if px ~= icon.spotX or py ~= icon.spotY or w ~= icon.spotW or h ~= icon.spotH then
+        icon.spotX, icon.spotY, icon.spotW, icon.spotH = px, py, w, h
+        b:ClearAllPoints()
+        b:SetPoint("CENTER", UIParent, "BOTTOMLEFT", px, py)
+        b:SetSize(w, h)
+    end
+    local spell = C_Spell.GetSpellName(icon.spellID) or icon.spellID   -- by name: Forever casts the highest rank
+    if b:GetAttribute("spell") ~= spell then b:SetAttribute("spell", spell) end
     if not icon.driverOn then
         RegisterStateDriver(b, "visibility", "[combat] show; hide")
         icon.driverOn = true
