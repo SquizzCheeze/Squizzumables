@@ -21,6 +21,11 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
+    ["2.21"] = {
+        "Ice Barrier and Soulstone icons dim in combat once the buff is up, even when you cast it mid-fight. Thanks to Xeptor for the report!",
+        "New Show Cooldown option on both: a countdown on the icon, so you can see when a click will work.",
+        "Clicking the Pet Dead, Ice Barrier and Soulstone icons out of combat works first time again.",
+    },
     ["2.20"] = {
         "New Ice Barrier and Soulstone icons, and Hunters can click Pet Dead to revive: all three clickable in combat. Xeptor's work, thank you!",
         "Each of those icons has a slider for how visible it stays in combat while nothing is needed.",
