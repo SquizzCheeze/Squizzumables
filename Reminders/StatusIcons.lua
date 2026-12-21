@@ -161,7 +161,10 @@ do
         inCombat = event == "PLAYER_REGEN_DISABLED"
         for _, icon in ipairs(clickIcons) do
             if not inCombat then SyncClickSpot(icon) end
-            if not BH.unlockMode then SetReminderShown(icon, icon.reminderNeeded) end
+            if not BH.unlockMode then
+                SetReminderShown(icon, icon.reminderNeeded)
+                if icon.refresh then icon.refresh() end   -- the buff icons' combat sensor
+            end
         end
     end)
     C_Timer.NewTicker(0.25, function()
@@ -206,6 +209,53 @@ end
 -- Ice Barrier and Soulstone --------------------------------------------------
 -- The buff is checked under every rank on Forever (BH.SPELL_RANKS), or the
 -- icon would keep asking while a higher-rank barrier is up.
+--
+-- In combat our own buffs are secret: GetUnitAuraBySpellID answers nil, so a
+-- barrier cast mid-fight read as missing and the icon stayed lit (Xeptor,
+-- 2.20). The buff is then read by a SENSOR, the technique SquizzFrames'
+-- Party Cooldowns uses: a hidden AuraContainer whose one group admits only
+-- this buff, with a 50000px element stride. With the buff up the container
+-- reaches across the screen, so IsMouseOver over a huge vertical band says
+-- "up". That answer is secret and is never read here, only handed to
+-- SetAlphaFromBoolean. With the cursor outside the game window the reading
+-- is "down", which lights the icon: the old behaviour, never worse.
+
+local SENSOR_STRIDE = 50000
+local sensorHost
+
+local function InitSensorButton(button)
+    -- initializeFrame is the only window where calls on an aura button are
+    -- always legal. Tiny and blind to the mouse: only the stride counts.
+    pcall(button.SetSize, button, 1, 1)
+    pcall(button.SetMouseClickEnabled, button, false)
+    pcall(button.SetMouseMotionEnabled, button, false)
+end
+
+local function NewBuffSensor(ranks)
+    if not sensorHost then
+        sensorHost = CreateFrame("Frame", nil, UIParent)
+        sensorHost:SetSize(1, 1)
+        sensorHost:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+    end
+    local ok, c = pcall(CreateFrame, "AuraContainer", nil, sensorHost, "CustomAuraContainerTemplate")
+    if not ok or not c then return nil end
+    -- Just off the left edge: empty, it is a sliver no cursor reaches.
+    c:SetSize(1, 1)
+    c:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -20, 0)
+    pcall(c.EnableMouse, c, false)
+    local set = {}
+    for _, id in ipairs(ranks) do set[id] = true end
+    local okG = pcall(c.AddAuraGroup, c, "buff", "HELPFUL", {
+        maxFrameCount = 1,
+        candidateFilters = { includeSpellIDs = set },
+        initializeFrame = InitSensorButton,
+        layout = { elementWidth = SENSOR_STRIDE, elementHeight = 1, elementSpacing = 0, lineSpacing = 0 },
+    })
+    if not okG then return nil end
+    c:SetUnit("player")   -- last: earlier leaves UNIT_AURA unregistered
+    pcall(c.UpdateAllAuras, c)
+    return c
+end
 
 local function SelfBuffIcon(globalName, field, posFn, spellID, class, key, maskName, xOffset)
     local f = MakeIcon(globalName, field, posFn)
@@ -215,14 +265,25 @@ local function SelfBuffIcon(globalName, field, posFn, spellID, class, key, maskN
     local ranks = BH.SPELL_RANKS and BH.SPELL_RANKS[spellID] or { spellID }
     local function Known() return myClass == class and BH.PlayerKnowsSpell(spellID) end
     AddClickSpot(f, spellID, true, key .. "Enabled", key .. "IdleAlpha", Known)
+    local sensor = myClass == class and NewBuffSensor(ranks) or nil
     local function Update(force)
         if BH.unlockMode and not force then return end
         f:EnableMouse(false)
         local s = BH.settings or {}
-        SetReminderShown(f, s[key .. "Enabled"] == true and Known()
-            and not UnitIsDeadOrGhost("player")
-            and not BH.UnitHasBuff("player", ranks) and BH.SpellIsReady(spellID))
+        local wanted = s[key .. "Enabled"] == true and Known()
+            and not UnitIsDeadOrGhost("player") and BH.SpellIsReady(spellID)
+        local hasBuff = wanted and BH.UnitHasBuff("player", ranks)
+        -- In combat a missing buff may only be unreadable: let the sensor
+        -- decide the alpha, engine-side.
+        if wanted and not hasBuff and inCombat and f.clickArmed and sensor and f.SetAlphaFromBoolean then
+            SetReminderShown(f, true)
+            local ok, up = pcall(sensor.IsMouseOver, sensor, 1e5, -1e5, 0, 0)
+            if ok then f:SetAlphaFromBoolean(up, IdleAlpha(f), 1) end
+            return
+        end
+        SetReminderShown(f, wanted and not hasBuff)
     end
+    f.refresh = Update
     if myClass == class then
         local watch = CreateFrame("Frame")
         watch:RegisterUnitEvent("UNIT_AURA", "player")
@@ -230,7 +291,11 @@ local function SelfBuffIcon(globalName, field, posFn, spellID, class, key, maskN
                                  "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
             watch:RegisterEvent(event)
         end
-        watch:SetScript("OnEvent", function() Update() end)
+        watch:SetScript("OnEvent", function(_, event)
+            Update()
+            -- The sensor lays itself out after the same UNIT_AURA: look again.
+            if event == "UNIT_AURA" and inCombat then C_Timer.After(0.1, function() Update() end) end
+        end)
         -- A cooldown running out fires nothing reliable, so look again now and then.
         C_Timer.NewTicker(1, function() Update() end)
     end
