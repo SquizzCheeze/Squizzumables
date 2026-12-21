@@ -1,12 +1,14 @@
 -- Reminders/StatusIcons.lua
--- Two small icons, each placed on its own (Text Reminders > Icons; 2.17,
--- suggested by Xeptor, who built both in their own copy):
+-- Small icons, each placed on its own (Text Reminders > Icons; 2.17,
+-- suggested by Xeptor, who built them in their own copy):
 --
 --   * Pet Dead: Revive Pet's icon while your main pet is dead (Hunter) or
 --     your demon is (Warlock), until it is back. The class reminder already
 --     says PET DEAD in text; this is the at-a-glance version, and it shows
---     in combat. Not clickable: a secure button cannot appear mid-fight,
---     and the Revive Pet reminder button covers out of combat.
+--     in combat. A Hunter can click it to cast Revive Pet (2.20).
+--   * Ice Barrier (Mage) and Soulstone (Warlock, on yourself), 2.20: shown
+--     while the buff is missing and the spell is ready; click to cast.
+--     Xeptor's design, rebuilt here.
 --   * Exhaustion: the lust debuff (Sated, Exhaustion, Temporal Displacement
 --     and the rest) with a countdown, so you can see when Bloodlust or
 --     Heroism will work on you again. Information only. The debuffs are
@@ -23,13 +25,23 @@ local BH = ns.BH
 
 local SIZE = 40
 
+-- Masque (optional): skin the square icons, one group each, so each can
+-- take its own skin. Not the lust emblem, which is a picture, not an icon.
+local Masque = LibStub and LibStub("Masque", true)
+local function SkinIcon(f, name)
+    if not Masque then return end
+    local group = Masque:Group("Squizzumables", name)
+    group:AddButton(f, { Icon = f.icon, Cooldown = f.cd, Normal = false }, "Item", true)
+    f.bg:Hide()
+end
+
 -- The lust debuffs, the same list the Kelerts lust alert uses.
 local LUST_DEBUFFS = { 57723, 57724, 80354, 95809, 160455, 264689, 390435 }
 local REVIVE_PET = 982
 local SAMPLE_LUST = 57724
 
 local function MakeIcon(globalName, field, posFn)
-    local f = CreateFrame("Frame", globalName, UIParent)
+    local f = CreateFrame("Button", globalName, UIParent)   -- a Button for Masque; never clickable itself
     f:SetSize(SIZE, SIZE)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, -160)
     f:SetFrameStrata("HIGH")
@@ -57,14 +69,122 @@ local function MakeIcon(globalName, field, posFn)
     return f
 end
 
+-- Clicking in combat ---------------------------------------------------------
+-- WoW will not let addon code show, hide or move a secure (spell-casting)
+-- button in combat. So the click spot is a separate SecureActionButton,
+-- placed over the icon before combat and shown for the WHOLE fight by a
+-- state driver. The icon on top is a plain frame, which may change in
+-- combat: full alpha when needed, and the icon's own "not needed" opacity
+-- otherwise (0% by default, user decision 2026-12-21; Xeptor's copy used a
+-- fixed 35%). At 0% the spot is invisible but still casts, which is the
+-- price of being able to click it mid-fight.
+--
+-- Not anchored to the icon: anchoring a secure frame to a frame makes that
+-- frame protected in combat, and the icon must stay free to change. It is
+-- PLACED at the icon's position instead, re-measured out of combat.
+--
+-- Out of combat the icon (and its click spot) shows only when needed.
+
+local inCombat = InCombatLockdown()
+local clickIcons = {}
+
+local function IdleAlpha(icon)
+    local v = tonumber(BH.settings and BH.settings[icon.idleAlphaKey]) or 0
+    return math.max(0, math.min(1, v))
+end
+
+-- Shows the icon or not. While armed in combat it always shows, at full
+-- alpha when needed and the idle opacity when not.
+local function SetReminderShown(icon, needed)
+    icon.reminderNeeded = needed and true or false
+    if icon.clickSpot and icon.clickArmed and inCombat then
+        icon:SetAlpha(icon.reminderNeeded and 1 or IdleAlpha(icon))
+        icon:Show()
+    else
+        icon:SetAlpha(1)
+        icon:SetShown(icon.reminderNeeded)
+    end
+end
+
+-- Out of combat only: place the click spot over the icon and arm (or
+-- disarm) the combat state driver.
+local function SyncClickSpot(icon)
+    local b = icon.clickSpot
+    if not b or InCombatLockdown() then return end
+    local s = BH.settings or {}
+    local x, y = icon:GetCenter()
+    if not (s[icon.enabledKey] == true and icon.canClick() and not BH.unlockMode and x and y) then
+        if icon.driverOn then UnregisterStateDriver(b, "visibility"); icon.driverOn = false end
+        icon.clickArmed = false
+        b:Hide()
+        return
+    end
+    -- GetCenter and GetWidth are in the icon's own (scaled) space.
+    local ratio = icon:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * ratio, y * ratio)
+    b:SetSize(icon:GetWidth() * ratio, icon:GetHeight() * ratio)
+    b:SetAttribute("spell", C_Spell.GetSpellName(icon.spellID) or icon.spellID)   -- by name: Forever casts the highest rank
+    if not icon.driverOn then
+        RegisterStateDriver(b, "visibility", "[combat] show; hide")
+        icon.driverOn = true
+    end
+    icon.clickArmed = true
+    b:SetShown(icon:IsShown() and icon.reminderNeeded == true)
+end
+
+-- spellID: what a click casts. canClick: whether this character may (class,
+-- spell known). The spot is created once, out of combat, at file load.
+local function AddClickSpot(icon, spellID, selfCast, enabledKey, idleAlphaKey, canClick)
+    local b = CreateFrame("Button", icon:GetName() .. "Click", UIParent, "SecureActionButtonTemplate")
+    b:SetFrameStrata("HIGH")
+    b:SetFrameLevel(icon:GetFrameLevel() + 20)
+    b:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+    b:SetAttribute("type", "spell")
+    if selfCast then b:SetAttribute("unit", "player") end
+    b:Hide()
+    icon.clickSpot, icon.spellID = b, spellID
+    icon.enabledKey, icon.idleAlphaKey, icon.canClick = enabledKey, idleAlphaKey, canClick
+    icon:HookScript("OnShow", SyncClickSpot)
+    icon:HookScript("OnHide", SyncClickSpot)
+    clickIcons[#clickIcons + 1] = icon
+end
+
+-- One watcher for all of them: own combat flag (InCombatLockdown is still
+-- false while PLAYER_REGEN_DISABLED runs), and a light out-of-combat re-sync
+-- that follows moves, scale changes and Edit Mode.
+do
+    local watch = CreateFrame("Frame")
+    watch:RegisterEvent("PLAYER_REGEN_DISABLED")
+    watch:RegisterEvent("PLAYER_REGEN_ENABLED")
+    watch:SetScript("OnEvent", function(_, event)
+        inCombat = event == "PLAYER_REGEN_DISABLED"
+        for _, icon in ipairs(clickIcons) do
+            if not inCombat then SyncClickSpot(icon) end
+            if not BH.unlockMode then SetReminderShown(icon, icon.reminderNeeded) end
+        end
+    end)
+    C_Timer.NewTicker(0.25, function()
+        if inCombat then return end
+        for _, icon in ipairs(clickIcons) do SyncClickSpot(icon) end
+    end)
+end
+
 -- Pet Dead ---------------------------------------------------------------------
 
 local petDead = MakeIcon("SquizzumablesPetDeadIcon", "petDeadIconFrame", "SavePetDeadIconPosition")
 petDead.icon:SetTexture(C_Spell.GetSpellTexture(REVIVE_PET))
 petDead.icon:SetVertexColor(1, 0.35, 0.35)
+SkinIcon(petDead, "Pet Dead")
 
 local _, myClass = UnitClass("player")
 local petClass = myClass == "HUNTER" or myClass == "WARLOCK"
+
+-- Only a Hunter's icon casts (Revive Pet). A Warlock's dead demon has five
+-- possible summons, so theirs stays information only.
+AddClickSpot(petDead, REVIVE_PET, false, "petDeadIconEnabled", "petDeadIconIdleAlpha", function()
+    return myClass == "HUNTER" and BH.PlayerKnowsSpell(REVIVE_PET)
+end)
 
 local function PetIsDead()
     if not UnitExists("pet") then return false end
@@ -79,9 +199,50 @@ function BH:UpdatePetDeadIcon(force)
     if self.unlockMode and not force then return end   -- Edit Mode shows it as a sample
     f:EnableMouse(false)
     local s = self.settings or {}
-    f:SetShown(petClass and s.petDeadIconEnabled == true and PetIsDead()
+    SetReminderShown(f, petClass and s.petDeadIconEnabled == true and PetIsDead()
         and not UnitIsDeadOrGhost("player"))
 end
+
+-- Ice Barrier and Soulstone --------------------------------------------------
+-- The buff is checked under every rank on Forever (BH.SPELL_RANKS), or the
+-- icon would keep asking while a higher-rank barrier is up.
+
+local function SelfBuffIcon(globalName, field, posFn, spellID, class, key, maskName, xOffset)
+    local f = MakeIcon(globalName, field, posFn)
+    f:SetPoint("CENTER", UIParent, "CENTER", xOffset, -160)
+    f.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
+    SkinIcon(f, maskName)
+    local ranks = BH.SPELL_RANKS and BH.SPELL_RANKS[spellID] or { spellID }
+    local function Known() return myClass == class and BH.PlayerKnowsSpell(spellID) end
+    AddClickSpot(f, spellID, true, key .. "Enabled", key .. "IdleAlpha", Known)
+    local function Update(force)
+        if BH.unlockMode and not force then return end
+        f:EnableMouse(false)
+        local s = BH.settings or {}
+        SetReminderShown(f, s[key .. "Enabled"] == true and Known()
+            and not UnitIsDeadOrGhost("player")
+            and not BH.UnitHasBuff("player", ranks) and BH.SpellIsReady(spellID))
+    end
+    if myClass == class then
+        local watch = CreateFrame("Frame")
+        watch:RegisterUnitEvent("UNIT_AURA", "player")
+        for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "SPELL_UPDATE_COOLDOWN", "SPELLS_CHANGED",
+                                 "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
+            watch:RegisterEvent(event)
+        end
+        watch:SetScript("OnEvent", function() Update() end)
+        -- A cooldown running out fires nothing reliable, so look again now and then.
+        C_Timer.NewTicker(1, function() Update() end)
+    end
+    return Update
+end
+
+local UpdateIce = SelfBuffIcon("SquizzumablesIceBarrierIcon", "iceBarrierIconFrame", "SaveIceBarrierIconPosition",
+    11426, "MAGE", "iceBarrierIcon", "Ice Barrier", 55)
+local UpdateSoul = SelfBuffIcon("SquizzumablesSoulstoneIcon", "soulstoneIconFrame", "SaveSoulstoneIconPosition",
+    20707, "WARLOCK", "soulstoneIcon", "Soulstone", 110)
+function BH:UpdateIceBarrierIcon(force) UpdateIce(force) end
+function BH:UpdateSoulstoneIcon(force) UpdateSoul(force) end
 
 do
     local watch = CreateFrame("Frame")
@@ -112,7 +273,13 @@ exh.cd = CreateFrame("Cooldown", nil, exh, "CooldownFrameTemplate")
 exh.cd:SetAllPoints(exh.icon)
 exh.cd:SetDrawEdge(false)
 exh.cd:SetHideCountdownNumbers(true)
-exh.text = exh:CreateFontString(nil, "OVERLAY")
+SkinIcon(exh, "Exhaustion")
+-- The countdown on its own frame above the cooldown swipe, which otherwise
+-- draws over it (Xeptor, 2.20).
+exh.textLayer = CreateFrame("Frame", nil, exh)
+exh.textLayer:SetAllPoints(exh)
+exh.textLayer:SetFrameLevel(exh.cd:GetFrameLevel() + 5)
+exh.text = exh.textLayer:CreateFontString(nil, "OVERLAY")
 exh.text:SetFont("Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
 exh.text:SetPoint("CENTER", exh, "CENTER", 0, 0)
 exh.text:SetTextColor(1, 1, 1)
@@ -214,7 +381,9 @@ end
 local function DressEmblem()
     local kind, art = EmblemArt()
     for _, t in ipairs(lust.layers) do
-        if kind == "atlas" then t:SetAtlas(art) else t:SetTexture(art) end
+        -- SetAtlas leaves its crop behind on the texture, so a file picked
+        -- after an atlas came out cropped until reset (Xeptor, 2.20).
+        if kind == "atlas" then t:SetAtlas(art) else t:SetTexture(art); t:SetTexCoord(0, 1, 0, 1) end
     end
     ApplyLustAlpha()
 end
@@ -292,6 +461,8 @@ function BH:StatusIconsPreview(on)
         exh.text:SetText("")
         lust.text:SetText("")
         self:UpdatePetDeadIcon(true)
+        self:UpdateIceBarrierIcon(true)
+        self:UpdateSoulstoneIcon(true)
         self:UpdateExhaustionIcon(true)
     end
 end

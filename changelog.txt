@@ -1,6 +1,26 @@
 Squizzumables Changelog
 =======================
 
+V2.20
+
+These are Xeptor's improvements, built and tested in their own copy with
+Shamans of both factions, a Frost Mage, a Warlock and a Beast Mastery
+Hunter. Thank you again, Xeptor!
+
+- New Ice Barrier (Mage) and Soulstone (Warlock) icons (Text Reminders >
+  Icons, off by default): shown while the buff is missing and the spell is
+  ready, each moved and sized on its own. Click one to cast it, in combat
+  too.
+- Hunters can now click the Pet Dead icon to cast Revive Pet, in combat too.
+- So they can be clicked mid-fight, these three icons keep their click spot
+  in place for the whole fight. Each has a slider for how visible it is
+  meanwhile while nothing is needed (0% by default, invisible but still
+  clickable); it lights up fully when it is.
+- Masque can skin the Pet Dead, Ice Barrier, Soulstone and Exhaustion icons.
+- The Exhaustion countdown no longer sits under the cooldown swipe.
+- The Lust Timer's Classic Emblem could come out cropped after switching
+  from another emblem style.
+
 V2.19 (2026-12-20)
 
 - WoW Forever: the Oath of Light button cast on your current target

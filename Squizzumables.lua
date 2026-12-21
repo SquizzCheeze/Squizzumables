@@ -413,6 +413,8 @@ local POSITION_PAIRS = {
     { "targetDistanceFrame",      "targetDistancePosition" },
     { "rotationFrame",            "rotationPosition" },        -- Cooldowns/RotationIcon.lua
     { "petDeadIconFrame",         "petDeadIconPosition" },     -- Reminders/StatusIcons.lua
+    { "iceBarrierIconFrame",      "iceBarrierIconPosition" },  -- Reminders/StatusIcons.lua
+    { "soulstoneIconFrame",       "soulstoneIconPosition" },   -- Reminders/StatusIcons.lua
     { "exhaustionIconFrame",      "exhaustionIconPosition" },  -- Reminders/StatusIcons.lua
     { "lustIconFrame",            "lustIconPosition" },        -- Reminders/StatusIcons.lua
 }
@@ -1289,6 +1291,8 @@ local SCALED_FRAMES = {
     -- login, so the M+ Death Tally always came back at 1.0 after a reload.
     { "deathTallyFrame",          "deathTallyScale" },
     { "petDeadIconFrame",         "petDeadIconScale" },
+    { "iceBarrierIconFrame",      "iceBarrierIconScale" },
+    { "soulstoneIconFrame",       "soulstoneIconScale" },
     { "exhaustionIconFrame",      "exhaustionIconScale" },
     { "lustIconFrame",            "lustIconScale" },
 }
@@ -2685,6 +2689,8 @@ local MOVABLE_FRAMES = {
     { field = "targetDistanceFrame", label = "Target Distance", enabled = "targetDistanceEnabled", find = "Show Target Distance" },
     { field = "rotationFrame",       label = "Rotation Helper", enabled = "rotationEnabled", find = "Show Rotation Icon" },
     { field = "petDeadIconFrame",    label = "Pet Dead",        enabled = "petDeadIconEnabled", find = "Show Pet Dead Icon" },
+    { field = "iceBarrierIconFrame", label = "Ice Barrier",     enabled = "iceBarrierIconEnabled", find = "Show Ice Barrier Icon" },
+    { field = "soulstoneIconFrame",  label = "Soulstone",       enabled = "soulstoneIconEnabled", find = "Show Soulstone Icon" },
     { field = "exhaustionIconFrame", label = "Exhaustion",      enabled = "exhaustionIconEnabled", find = "Show Exhaustion Timer" },
     { field = "lustIconFrame",       label = "Lust Timer",      enabled = "lustIconEnabled", find = "Show Lust Timer" },
     -- DataTexts/Panel.lua. Left alone entirely while attached under the

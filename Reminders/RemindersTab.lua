@@ -47,6 +47,9 @@ local function LockApply(frameKey)
 end
 local SCALE_TIP = "Size of the on-screen reminder, as a percentage."
 local LOCK_TIP  = "Stops the reminder being dragged. Use Preview on the Settings tab to reposition it."
+local IDLE_TIP  = "So you can click it mid-fight, the icon's click spot stays in place for the whole fight. "
+    .. "This is how visible the icon is meanwhile, while nothing is needed; it lights up fully when it is. "
+    .. "At 0% you can't see it, but clicking that spot still casts the spell."
 
 local function RoleWatched(s) return s.healerCCAlertEnabled or s.roleCCAlertTank end
 
@@ -119,12 +122,44 @@ local TEXT_REMINDERS = ns.Settings.Describe({
             { key = "petDeadIconEnabled", type = "check", default = false,
               label = "Show Pet Dead Icon",
               tip = "Hunters and Warlocks: Revive Pet's icon, in red, while your pet is dead, until it is "
-                  .. "back. It shows in combat too. Move it with Unlock Frames or Blizzard's Edit Mode.",
+                  .. "back. It shows in combat too, and a Hunter can click it to cast Revive Pet. Move it "
+                  .. "with Unlock Frames or Blizzard's Edit Mode.",
               apply = function() BH:UpdatePetDeadIcon() end },
             { key = "petDeadIconScale", type = "slider", default = 1.0, scale = 100, min = 50, max = 300, step = 5,
               label = "Pet Dead Icon Size", tip = "Size of the icon, as a percentage.",
               when = function(s) return s.petDeadIconEnabled == true end,
               apply = ScaleApply("petDeadIconFrame") },
+            { key = "petDeadIconIdleAlpha", type = "slider", default = 0, scale = 100, min = 0, max = 100, step = 5,
+              label = "Pet Dead Opacity in Combat When Not Needed %", tip = IDLE_TIP,
+              when = function(s) return s.petDeadIconEnabled == true end },
+            { type = "divider" },
+            { type = "header", label = "ICE BARRIER" },
+            { key = "iceBarrierIconEnabled", type = "check", default = false,
+              label = "Show Ice Barrier Icon",
+              tip = "Mages: Ice Barrier's icon while you don't have it up and it's ready. Click it to cast, "
+                  .. "in combat too. Move it with Unlock Frames or Blizzard's Edit Mode.",
+              apply = function() BH:UpdateIceBarrierIcon() end },
+            { key = "iceBarrierIconScale", type = "slider", default = 1.0, scale = 100, min = 50, max = 300, step = 5,
+              label = "Ice Barrier Icon Size", tip = "Size of the icon, as a percentage.",
+              when = function(s) return s.iceBarrierIconEnabled == true end,
+              apply = ScaleApply("iceBarrierIconFrame") },
+            { key = "iceBarrierIconIdleAlpha", type = "slider", default = 0, scale = 100, min = 0, max = 100, step = 5,
+              label = "Ice Barrier Opacity in Combat When Not Needed %", tip = IDLE_TIP,
+              when = function(s) return s.iceBarrierIconEnabled == true end },
+            { type = "divider" },
+            { type = "header", label = "SOULSTONE" },
+            { key = "soulstoneIconEnabled", type = "check", default = false,
+              label = "Show Soulstone Icon",
+              tip = "Warlocks: Soulstone's icon while it isn't on you and it's ready. Click it to put it on "
+                  .. "yourself, in combat too. Move it with Unlock Frames or Blizzard's Edit Mode.",
+              apply = function() BH:UpdateSoulstoneIcon() end },
+            { key = "soulstoneIconScale", type = "slider", default = 1.0, scale = 100, min = 50, max = 300, step = 5,
+              label = "Soulstone Icon Size", tip = "Size of the icon, as a percentage.",
+              when = function(s) return s.soulstoneIconEnabled == true end,
+              apply = ScaleApply("soulstoneIconFrame") },
+            { key = "soulstoneIconIdleAlpha", type = "slider", default = 0, scale = 100, min = 0, max = 100, step = 5,
+              label = "Soulstone Opacity in Combat When Not Needed %", tip = IDLE_TIP,
+              when = function(s) return s.soulstoneIconEnabled == true end },
             { type = "divider" },
             { type = "header", label = "EXHAUSTION" },
             { key = "exhaustionIconEnabled", type = "check", default = false,

@@ -21,6 +21,11 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
+    ["2.20"] = {
+        "New Ice Barrier and Soulstone icons, and Hunters can click Pet Dead to revive: all three clickable in combat. Xeptor's work, thank you!",
+        "Each of those icons has a slider for how visible it stays in combat while nothing is needed.",
+        "Masque can skin the status icons.",
+    },
     ["2.19"] = {
         "WoW Forever Paladins: the Oath of Light button now swears it on your tank without you having to target them first.",
     },
