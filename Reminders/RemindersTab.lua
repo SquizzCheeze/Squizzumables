@@ -50,6 +50,9 @@ local LOCK_TIP  = "Stops the reminder being dragged. Use Preview on the Settings
 local IDLE_TIP  = "So you can click it mid-fight, the icon's click spot stays in place for the whole fight. "
     .. "This is how visible the icon is meanwhile, while nothing is needed; it lights up fully when it is. "
     .. "At 0% you can't see it, but clicking that spot still casts the spell."
+local CD_TIP    = "A cooldown swipe and countdown on the icon. In combat the game hides the cooldown from "
+    .. "addons, so the icon can light up while the spell is still cooling down: the countdown shows "
+    .. "why a click does nothing yet. Out of combat the icon also shows while it's cooling down."
 
 local function RoleWatched(s) return s.healerCCAlertEnabled or s.roleCCAlertTank end
 
@@ -146,6 +149,10 @@ local TEXT_REMINDERS = ns.Settings.Describe({
             { key = "iceBarrierIconIdleAlpha", type = "slider", default = 0, scale = 100, min = 0, max = 100, step = 5,
               label = "Ice Barrier Opacity in Combat When Not Needed %", tip = IDLE_TIP,
               when = function(s) return s.iceBarrierIconEnabled == true end },
+            { key = "iceBarrierIconCooldown", type = "check", default = true,
+              label = "Show Ice Barrier Cooldown", tip = CD_TIP,
+              when = function(s) return s.iceBarrierIconEnabled == true end,
+              apply = function() BH:UpdateIceBarrierIcon() end },
             { type = "divider" },
             { type = "header", label = "SOULSTONE" },
             { key = "soulstoneIconEnabled", type = "check", default = false,
@@ -160,6 +167,10 @@ local TEXT_REMINDERS = ns.Settings.Describe({
             { key = "soulstoneIconIdleAlpha", type = "slider", default = 0, scale = 100, min = 0, max = 100, step = 5,
               label = "Soulstone Opacity in Combat When Not Needed %", tip = IDLE_TIP,
               when = function(s) return s.soulstoneIconEnabled == true end },
+            { key = "soulstoneIconCooldown", type = "check", default = true,
+              label = "Show Soulstone Cooldown", tip = CD_TIP,
+              when = function(s) return s.soulstoneIconEnabled == true end,
+              apply = function() BH:UpdateSoulstoneIcon() end },
             { type = "divider" },
             { type = "header", label = "EXHAUSTION" },
             { key = "exhaustionIconEnabled", type = "check", default = false,

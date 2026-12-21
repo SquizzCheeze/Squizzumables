@@ -274,17 +274,42 @@ local function SelfBuffIcon(globalName, field, posFn, spellID, class, key, maskN
     local f = MakeIcon(globalName, field, posFn)
     f:SetPoint("CENTER", UIParent, "CENTER", xOffset, -160)
     f.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
+    -- Cooldown swipe and countdown (2.21). In combat the cooldown is secret,
+    -- so the icon cannot tell it is not ready and lights up anyway; the
+    -- countdown says why a click does nothing. Fed a duration object, which
+    -- the engine counts down itself, secret or not. Created before SkinIcon
+    -- so Masque skins it too.
+    f.cd = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate")
+    f.cd:SetAllPoints(f.icon)
+    f.cd:SetDrawEdge(false)
+    f.cd:SetHideCountdownNumbers(false)
     SkinIcon(f, maskName)
     local ranks = BH.SPELL_RANKS and BH.SPELL_RANKS[spellID] or { spellID }
     local function Known() return myClass == class and BH.PlayerKnowsSpell(spellID) end
     AddClickSpot(f, spellID, true, key .. "Enabled", key .. "IdleAlpha", Known)
     local sensor = myClass == class and NewBuffSensor(ranks) or nil
+    local function ShowCooldown(on)
+        local durObj
+        if on and C_Spell.GetSpellCooldownDuration then
+            local ok, d = pcall(C_Spell.GetSpellCooldownDuration, BH.HighestKnownRank(spellID), true)   -- true: not the GCD
+            if ok then durObj = d end
+        end
+        if durObj and f.cd.SetCooldownFromDurationObject then
+            f.cd:SetCooldownFromDurationObject(durObj)
+        else
+            f.cd:Clear()
+        end
+    end
     local function Update(force)
         if BH.unlockMode and not force then return end
         f:EnableMouse(false)
         local s = BH.settings or {}
+        -- With the countdown on, the icon also shows while the spell is
+        -- cooling down (out of combat), counting down to ready.
+        local cdText = s[key .. "Cooldown"] ~= false
         local wanted = s[key .. "Enabled"] == true and Known()
-            and not UnitIsDeadOrGhost("player") and BH.SpellIsReady(spellID)
+            and not UnitIsDeadOrGhost("player") and (cdText or BH.SpellIsReady(spellID))
+        ShowCooldown(wanted and cdText)
         local hasBuff = wanted and BH.UnitHasBuff("player", ranks)
         -- In combat a missing buff may only be unreadable: let the sensor
         -- decide the alpha, engine-side.

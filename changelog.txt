@@ -12,6 +12,10 @@ V2.21
   first time again. The click spot kept switching itself off and on under
   the cursor, so clicks were lost and your character's hover highlight
   flashed.
+- Ice Barrier and Soulstone icons: new Show Cooldown option (on by
+  default), a swipe and countdown on the icon. In combat the game hides
+  the cooldown from addons, so the icon could light up while the spell was
+  still cooling down; now you can see when it will work.
 
 V2.20 (2026-12-21)
 
