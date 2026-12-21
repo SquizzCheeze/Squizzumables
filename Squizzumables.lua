@@ -2442,7 +2442,7 @@ BH.REMINDERS = {
         enableLabel = "Enable No Pet Reminder",
         tooltip = "Shows a large NO PET reminder when your pet is dismissed, or PET DEAD when it has died. "
                .. "Hunters (not Survival, which has no pet) and Warlocks. Not for a Warlock while mounted "
-               .. "or with a demon sacrificed.",
+               .. "or with a demon sacrificed. PET DEAD shows everywhere, whatever your Show In settings.",
         text = "NO PET", color = { 0.00, 0.78, 1.0 },
         size = { 240, 50 }, defaultY = 0,
         combatSafe = true,

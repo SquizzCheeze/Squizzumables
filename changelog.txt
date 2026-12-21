@@ -12,6 +12,8 @@ Hunter. Thank you again, Xeptor!
   ready, each moved and sized on its own. Click one to cast it, in combat
   too.
 - Hunters can now click the Pet Dead icon to cast Revive Pet, in combat too.
+- The PET DEAD text reminder now shows everywhere, like the Pet Dead icon,
+  not only where your Show In settings allow (NO PET still follows them).
 - So they can be clicked mid-fight, these three icons keep their click spot
   in place for the whole fight. Each has a slider for how visible it is
   meanwhile while nothing is needed (0% by default, invisible but still

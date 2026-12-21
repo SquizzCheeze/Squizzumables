@@ -461,10 +461,26 @@ local function PetIsDead()
 end
 
 function BH:UpdatePetReminder()
-    local frame = self:ReminderGate(BH.REMINDERS_BY_KEY.pet)
-    if not frame then return end
-
+    -- PET DEAD shows everywhere, like the Pet Dead icon (user decision
+    -- 2026-12-21): a pet dying on a dummy or out in the world needs reviving
+    -- as much as in a dungeon. So for a dead pet the "visible" (Show in)
+    -- gate is skipped and only the others run; NO PET still honours it.
     local dead = PetIsDead()
+    local frame
+    if dead then
+        frame = self.petReminderFrame
+        if not frame or self.unlockMode then return end
+        for _, name in ipairs(BH.REMINDERS_BY_KEY.pet.gates or {}) do
+            if name ~= "visible" and not BH.REMINDER_GATES[name](BH.REMINDERS_BY_KEY.pet) then
+                frame:Hide()
+                return
+            end
+        end
+    else
+        frame = self:ReminderGate(BH.REMINDERS_BY_KEY.pet)
+        if not frame then return end
+    end
+
     if UnitExists("pet") and not dead then
         frame:Hide()
     else
