@@ -314,27 +314,15 @@ lust.bg:Hide()
 lust.icon:ClearAllPoints()
 lust.icon:SetAllPoints()
 lust.icon:SetTexCoord(0, 1, 0, 1)
--- Opacity / brightness (lustIconAlpha, 0.1-3.0). Up to 1.0 it is plain
--- opacity. Blizzard's emblem art is a muted, dark red or blue, so beyond that
--- the extra copies are drawn with ADD blending: each one brightens the emblem
--- rather than stacking more of the same dark colour (stacking was tried first
--- and 300% still looked faint, user report 2026-12-19).
+-- Opacity (lustIconAlpha, 0.1-1.0), plain alpha blending. 2.18 brightened
+-- above 100% with extra ADD-blended copies; Xeptor found that washed out the
+-- faction colours, and their plain version was adopted in 2.20 (user
+-- decision 2026-12-21). A saved value above 1 just reads as 100%.
 lust.layers = { lust.icon }
-for i = 2, 3 do
-    local t = lust:CreateTexture(nil, "ARTWORK", nil, i)
-    t:SetAllPoints()
-    t:SetBlendMode("ADD")
-    t:Hide()
-    lust.layers[i] = t
-end
+lust.icon:SetBlendMode("BLEND")
 local function ApplyLustAlpha()
     local v = tonumber(BH.settings and BH.settings.lustIconAlpha) or 1.0
-    v = math.max(0.1, math.min(3, v))
-    for i, t in ipairs(lust.layers) do
-        local a = math.max(0, math.min(1, v - (i - 1)))
-        t:SetAlpha(a)
-        t:SetShown(i == 1 or a > 0)
-    end
+    lust.icon:SetAlpha(math.max(0.1, math.min(1, v)))
 end
 BH.ApplyLustIconAlpha = ApplyLustAlpha
 
@@ -349,17 +337,21 @@ lust.text:SetTextColor(1, 1, 1)
 -- Every name is from the live UI source; how each looks can only be judged in
 -- game, which is why it is a choice.
 local EMBLEM_STYLES = {
-    crest    = { Alliance = "MountJournalIcons-Alliance", Horde = "MountJournalIcons-Horde" },
+    -- Xeptor's set (2.20): "crest" is now the PlusManz art Classic also uses,
+    -- and the 2.18 crest lives on as "journal".
+    crest    = { file = true, Alliance = "Interface\\FriendsFrame\\PlusManz-Alliance", Horde = "Interface\\FriendsFrame\\PlusManz-Horde" },
+    journal  = { Alliance = "MountJournalIcons-Alliance", Horde = "MountJournalIcons-Horde" },
     pvp      = { Alliance = "UI-HUD-UnitFrame-Player-PVP-AllianceIcon", Horde = "UI-HUD-UnitFrame-Player-PVP-HordeIcon" },
     portrait = { Alliance = "QuestPortraitIcon-Alliance", Horde = "QuestPortraitIcon-Horde" },
     classic  = { file = true, Alliance = "Interface\\FriendsFrame\\PlusManz-Alliance", Horde = "Interface\\FriendsFrame\\PlusManz-Horde" },
 }
-local STYLE_ORDER = { "classic", "crest", "pvp", "portrait" }   -- classic: the default (user pick 2026-12-19)
+local STYLE_ORDER = { "classic", "crest", "journal", "pvp", "portrait" }   -- classic: the default (user pick 2026-12-19)
 BH.LUST_EMBLEM_STYLES = {
     { text = "Faction Crest",  value = "crest" },
     { text = "PvP Badge",      value = "pvp" },
     { text = "Quest Portrait", value = "portrait" },
     { text = "Classic Emblem", value = "classic" },
+    { text = "Mount Journal Crest", value = "journal" },
 }
 local function EmblemArt()
     local faction = UnitFactionGroup("player")
