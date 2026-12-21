@@ -337,20 +337,19 @@ lust.text:SetTextColor(1, 1, 1)
 -- Every name is from the live UI source; how each looks can only be judged in
 -- game, which is why it is a choice.
 local EMBLEM_STYLES = {
-    -- Xeptor's set (2.20): "crest" is now the PlusManz art Classic also uses,
+    -- Xeptor's set (2.20): "crest" is the PlusManz art (Classic Emblem in
+    -- 2.18, folded into it and now the default, user decision 2026-12-21),
     -- and the 2.18 crest lives on as "journal".
     crest    = { file = true, Alliance = "Interface\\FriendsFrame\\PlusManz-Alliance", Horde = "Interface\\FriendsFrame\\PlusManz-Horde" },
     journal  = { Alliance = "MountJournalIcons-Alliance", Horde = "MountJournalIcons-Horde" },
     pvp      = { Alliance = "UI-HUD-UnitFrame-Player-PVP-AllianceIcon", Horde = "UI-HUD-UnitFrame-Player-PVP-HordeIcon" },
     portrait = { Alliance = "QuestPortraitIcon-Alliance", Horde = "QuestPortraitIcon-Horde" },
-    classic  = { file = true, Alliance = "Interface\\FriendsFrame\\PlusManz-Alliance", Horde = "Interface\\FriendsFrame\\PlusManz-Horde" },
 }
-local STYLE_ORDER = { "classic", "crest", "journal", "pvp", "portrait" }   -- classic: the default (user pick 2026-12-19)
+local STYLE_ORDER = { "crest", "journal", "pvp", "portrait" }   -- crest: the default
 BH.LUST_EMBLEM_STYLES = {
     { text = "Faction Crest",  value = "crest" },
     { text = "PvP Badge",      value = "pvp" },
     { text = "Quest Portrait", value = "portrait" },
-    { text = "Classic Emblem", value = "classic" },
     { text = "Mount Journal Crest", value = "journal" },
 }
 local function EmblemArt()
@@ -358,6 +357,10 @@ local function EmblemArt()
     if faction ~= "Alliance" and faction ~= "Horde" then
         return "file", C_Spell.GetSpellTexture(2825)
     end
+    -- "classic" was the same art as "crest" now, and is no longer offered:
+    -- move a saved one over so the dropdown shows what is drawn. Safe to
+    -- repeat, since nothing can choose "classic" any more.
+    if BH.settings and BH.settings.lustIconStyle == "classic" then BH.settings.lustIconStyle = "crest" end
     local order = { BH.settings and BH.settings.lustIconStyle }
     for _, k in ipairs(STYLE_ORDER) do order[#order + 1] = k end
     for _, k in ipairs(order) do

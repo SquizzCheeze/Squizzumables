@@ -68,11 +68,10 @@ local KELERTS = ns.Settings.Describe({
               when = function(s) return s.lustIconEnabled == true end,
               apply = function(v) if BH.lustIconFrame then BH.lustIconFrame:SetScale(v) end end },
             -- The values match EMBLEM_STYLES in Reminders/StatusIcons.lua.
-            { key = "lustIconStyle", type = "dropdown", default = "classic", width = 220,
+            { key = "lustIconStyle", type = "dropdown", default = "crest", width = 220,
               items = { { text = "Faction Crest",  value = "crest" },
                         { text = "PvP Badge",      value = "pvp" },
                         { text = "Quest Portrait", value = "portrait" },
-                        { text = "Classic Emblem", value = "classic" },
                         { text = "Mount Journal Crest", value = "journal" } },
               label = "Emblem Style",
               tip = "Which of Blizzard's faction emblems to draw. They differ in shape and in how bright they are.",

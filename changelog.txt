@@ -20,8 +20,10 @@ Hunter. Thank you again, Xeptor!
 - The Exhaustion countdown no longer sits under the cooldown swipe.
 - Lust Timer emblems in their strong original colours: the opacity slider
   now stops at 100%, as the brightening above it washed the colours out.
-  Faction Crest now uses the full emblem, and the old crest is still there
-  as Mount Journal Crest.
+  Faction Crest now uses the full emblem and is the default. Classic
+  Emblem, which drew the same picture, is gone (anyone using it is moved
+  to Faction Crest), and the old crest is still there as Mount Journal
+  Crest.
 - The Lust Timer's emblem could come out cropped after switching from
   another emblem style.
 
