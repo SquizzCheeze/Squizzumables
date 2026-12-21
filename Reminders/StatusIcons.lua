@@ -121,10 +121,7 @@ local function SyncClickSpot(icon)
     end
     -- GetCenter and GetWidth are in the icon's own (scaled) space.
     local ratio = icon:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    -- Only when something changed. This runs four times a second, and
-    -- ClearAllPoints drops the button from under the cursor for a moment:
-    -- clicks that landed then did nothing, and the hover highlight on your
-    -- character (the spot carries unit = player) flashed on and off.
+    -- Only when something changed: this runs four times a second.
     local px, py = x * ratio, y * ratio
     local w, h = icon:GetWidth() * ratio, icon:GetHeight() * ratio
     if px ~= icon.spotX or py ~= icon.spotY or w ~= icon.spotW or h ~= icon.spotH then
@@ -135,8 +132,14 @@ local function SyncClickSpot(icon)
     end
     local spell = C_Spell.GetSpellName(icon.spellID) or icon.spellID   -- by name: Forever casts the highest rank
     if b:GetAttribute("spell") ~= spell then b:SetAttribute("spell", spell) end
+    -- "[combat] show" with NO out-of-combat clause: a visibility driver
+    -- re-applies its value every 0.2s (SecureStateDriver.lua resolveDriver
+    -- calls Hide() each pass, changed or not), so "; hide" fought the
+    -- SetShown below and the spot flickered under the cursor out of combat:
+    -- lost clicks, and the player hover highlight flashing (2.20). A nil
+    -- result leaves visibility alone; PLAYER_REGEN_ENABLED re-syncs it.
     if not icon.driverOn then
-        RegisterStateDriver(b, "visibility", "[combat] show; hide")
+        RegisterStateDriver(b, "visibility", "[combat] show")
         icon.driverOn = true
     end
     icon.clickArmed = true
