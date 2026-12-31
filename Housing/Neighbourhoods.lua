@@ -162,6 +162,21 @@ local function BNetFriends()
         if acct and acct.bnetAccountID and type(tag) == "string" and tag ~= "" then
             out[#out + 1] = { key = "bt:" .. tag, kind = "bnet", label = tag,
                               bnetID = acct.bnetAccountID }
+            -- One Battle.net account can hold several WoW accounts, each with
+            -- its own houses. Asked by bnetID alone, an ONLINE friend has
+            -- been seen to answer for one of them only (user report
+            -- 2026-12-31), so also ask the way Blizzard's View Houses does,
+            -- with each logged-in retail character's GUID next to the bnetID.
+            -- Replies add to the same person, never replace.
+            local n = C_BattleNet.GetFriendNumGameAccounts and C_BattleNet.GetFriendNumGameAccounts(i) or 0
+            for j = 1, n do
+                local ga = C_BattleNet.GetFriendGameAccountInfo(i, j)
+                if ga and ga.isOnline and ga.clientProgram == BNET_CLIENT_WOW
+                    and ga.wowProjectID == WOW_PROJECT_MAINLINE and type(ga.playerGuid) == "string" then
+                    out[#out + 1] = { key = "bt:" .. tag, kind = "bnet", label = tag,
+                                      bnetID = acct.bnetAccountID, guid = ga.playerGuid }
+                end
+            end
         end
     end
     return out
@@ -213,7 +228,7 @@ local function WalkNext()
     end
     walk.out = who
     if who.kind == "bnet" then
-        C_Housing.GetOthersOwnedHouses(nil, who.bnetID, false)
+        C_Housing.GetOthersOwnedHouses(who.guid, who.bnetID, false)
     else
         C_Housing.GetOthersOwnedHouses(who.guid, nil, who.kind == "guild")
     end
@@ -550,15 +565,16 @@ end
 -- so after a /reload a row has to do this before it can visit).
 function Hood.FetchPerson(key, onDone)
     if key == "me" then Hood.RefreshOwn(onDone); return true end
-    local who
+    -- Every ask for this person (a Battle.net friend can be several: see BNetFriends).
+    local asks = {}
     local pool = key:sub(1, 3) == "bt:" and BNetFriends() or GuildMembers()
-    for _, p in ipairs(pool) do if p.key == key then who = p end end
-    if not who then return false end
+    for _, p in ipairs(pool) do if p.key == key then asks[#asks + 1] = p end end
+    if #asks == 0 then return false end
     if walk.running then
-        walk.list[#walk.list + 1] = who
+        for _, who in ipairs(asks) do walk.list[#walk.list + 1] = who end
     else
         Hood.chatty = false
-        Hood.WalkPeople({ who }, onDone)
+        Hood.WalkPeople(asks, onDone)
     end
     return true
 end
