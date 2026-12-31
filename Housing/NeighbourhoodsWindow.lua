@@ -194,9 +194,9 @@ local function Collect()
     tab = tab or TABS[1]
     if tab.key == "public" then
         for guid, hood in pairs(db.hoods) do
-            if hood.public then
-                list[#list + 1] = { guid = guid, who = hood.owner or "-", hoodName = hood.name, public = true,
-                    gone = Hood.InFinderList(guid) == false }
+            -- Only the house finder's latest set: the rest cannot be visited.
+            if hood.public and Hood.InFinderList(guid) ~= false then
+                list[#list + 1] = { guid = guid, who = hood.owner or "-", hoodName = hood.name, public = true }
             end
         end
     else

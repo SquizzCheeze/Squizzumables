@@ -280,7 +280,7 @@ function Hood.RefreshOwn(onDone)
 end
 
 local publicPending = nil
-local PUBLIC_KEEP = 3 * 86400
+local PUBLIC_KEEP = 0   -- dropped from the moment a new set leaves them out (user request 2026-12-31)
 function Hood.RefreshPublic(onDone)
     publicPending = onDone or true
     C_Housing.HouseFinderRequestNeighborhoods()
@@ -316,7 +316,7 @@ local function OnFinderList(infos)
     end
     -- The finder hands out a DIFFERENT selection each time it is asked, and
     -- only the latest one can be visited. Public neighbourhoods nobody we
-    -- know lives in, missing from it for PUBLIC_KEEP, are dropped.
+    -- know lives in, missing from it, are dropped.
     if db and n > 0 then
         local lived = {}
         for _, p in pairs(db.people) do
