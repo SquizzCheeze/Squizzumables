@@ -3756,6 +3756,9 @@ SlashCmdList['SQUIZZUMABLES'] = function(msg)
         else
             print(addonName .. ": Target distance module not loaded.")
         end
+    elseif msg:lower() == "hood" or msg:lower():match("^hood%s") then
+        -- Same as /sqhood (Housing/Neighbourhoods.lua), arguments passed on.
+        if SlashCmdList.SQUIZZHOOD then SlashCmdList.SQUIZZHOOD(msg:sub(6)) end
     elseif msg == "maptaint" then
         if BH.PrintMapTaint then BH:PrintMapTaint() end
     elseif msg == "cdmtaint" then
@@ -4053,6 +4056,7 @@ SlashCmdList['SQUIZZUMABLES'] = function(msg)
         print("  /sq reload - update buttons")
         print("  /sq notes - reopen the release notes for this version")
         print("  /sq setup - run setup again (role, suggested extras, placing frames, theme)")
+        print("  /sq hood - neighbourhood endeavours window (/sq hood help for more)")
         print("  /ginvite <name> - guild invite a player")
     end
 end
