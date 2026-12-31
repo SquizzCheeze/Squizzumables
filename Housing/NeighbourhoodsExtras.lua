@@ -202,7 +202,21 @@ local function ShowPanel(tooltip)
         panel.head = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         panel.head:SetPoint("TOPLEFT", 8, -6)
         panel.lines = {}
+        -- Other addons hang their own lines under the friend tooltip too:
+        -- Raider.IO shows GameTooltip owned by FriendsTooltip, beneath it,
+        -- and its hook may run before or after ours. So the panel re-checks
+        -- every frame while shown and sits below whatever is there.
+        panel:SetScript("OnUpdate", function(self)
+            local below = tooltip
+            if GameTooltip:IsShown() and GameTooltip:GetOwner() == tooltip then below = GameTooltip end
+            if self.below ~= below then
+                self.below = below
+                self:ClearAllPoints()
+                self:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, -2)
+            end
+        end)
     end
+    panel.below = nil   -- re-anchored on the next frame
     panel:ClearAllPoints()
     panel:SetPoint("TOPLEFT", tooltip, "BOTTOMLEFT", 0, -2)
     panel.head:SetText(fav and "|A:auctionhouse-icon-favorite:12:12|a Neighbourhood endeavours" or "Neighbourhood endeavours")
