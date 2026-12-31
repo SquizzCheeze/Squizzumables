@@ -52,7 +52,8 @@ local DECOR_SORTS = {
 }
 -- The two filter checkboxes mean different things on the Decor tab.
 local FILTERS = {
-    people = { { flag = "onlyActive", label = "Active endeavours only" }, { flag = "onlyDecor", label = "Decor rewards only" } },
+    people = { { flag = "onlyActive", label = "Active endeavours only" }, { flag = "onlyDecor", label = "Decor rewards only" },
+               { flag = "onlyFav", label = "Favourites only" } },
     decor  = { { flag = "decorAvail", label = "Available now" }, { flag = "decorWish", label = "Wishlist" },
                { flag = "decorEndeavour", label = "Endeavour decor only" } },
 }
@@ -215,13 +216,20 @@ local function Collect()
         entry.e = db.endeavours[entry.guid]
         local active = entry.e and not entry.e.empty and entry.e.title
         if (not u.onlyActive or active) and (not u.onlyDecor or HasDecor(entry.e))
+            and (not u.onlyFav or Hood.IsFavourite(Hood.FavouriteID(entry)))
             and Matches(entry, needle) then
             out[#out + 1] = entry
         end
     end
     wipe(list)
     for i, entry in ipairs(out) do list[i] = entry end
-    table.sort(list, SORTERS[u.sort] or SORTERS.name)
+    -- Favourites first, then the chosen order.
+    local base = SORTERS[u.sort] or SORTERS.name
+    for _, entry in ipairs(list) do entry.fav = Hood.IsFavourite(Hood.FavouriteID(entry)) end
+    table.sort(list, function(a, b)
+        if a.fav ~= b.fav then return a.fav end
+        return base(a, b)
+    end)
 end
 
 -- ============================================================================
@@ -266,6 +274,9 @@ local function RowTooltip(row)
             GameTooltip:AddDoubleLine("Progress", string.format("%s / %s (%s%%)", Num(e.progress), Num(e.required),
                 tostring(e.pct or "?")), 1, 1, 1, 1, 1, 1)
         end
+        if e.mine then
+            GameTooltip:AddDoubleLine("Your contribution", tostring(e.mine), 1, 1, 1, 0.4, 0.9, 0.4)
+        end
         local left = e.endsAt and Clock(e.endsAt - time())
         GameTooltip:AddDoubleLine("Ends", left and (left .. " left") or (e.endsAt and "ended" or "?"), 1, 1, 1, 1, 1, 1)
         -- The game only sends TASKS for your ACTIVE neighbourhood (Blizzard's
@@ -309,7 +320,8 @@ local function RowTooltip(row)
     local houses = 0
     for _ in pairs(hood and hood.houses or {}) do houses = houses + 1 end
     if houses > 0 then GameTooltip:AddLine(string.format("%d house(s) known here.", houses), 0.6, 0.6, 0.6) end
-    GameTooltip:AddLine("Right-click: read again or find houses.", 0.5, 0.5, 0.5)
+    GameTooltip:AddLine("Right-click: favourite, read again, find houses.", 0.5, 0.5, 0.5)
+    GameTooltip:AddLine("Shift-click: put this line in chat.", 0.5, 0.5, 0.5)
     GameTooltip:Show()
 end
 
@@ -433,6 +445,14 @@ local function RowMenu(row)
     if not (entry and MenuUtil and MenuUtil.CreateContextMenu) then return end
     MenuUtil.CreateContextMenu(row, function(_, root)
         root:CreateTitle(entry.hoodName or "Neighbourhood")
+        local favID = Hood.FavouriteID and Hood.FavouriteID(entry)
+        if favID then
+            root:CreateButton(Hood.IsFavourite(favID) and "Remove Favourite" or "Favourite",
+                function() Hood.ToggleFavourite(favID) end)
+        end
+        if Hood.LinkInChat then
+            root:CreateButton("Link in Chat", function() Hood.LinkInChat(entry) end)
+        end
         root:CreateButton("Read Endeavour Again", function()
             Hood.chatty = false
             Hood.ReadEndeavours({ entry.guid })
@@ -486,7 +506,7 @@ end
 local function DrawRow(row, entry)
     row.entry = entry
     local e = entry.e
-    row.who:SetText(entry.who or "?")
+    row.who:SetText((entry.fav and "|A:auctionhouse-icon-favorite:12:12|a " or "") .. (entry.who or "?"))
     row.hood:SetText(entry.hoodName or "?")
     if not e then
         row.title:SetText("|cff888888not read yet|r")
@@ -772,6 +792,8 @@ local function NewRow(i)
     row:SetScript("OnClick", function(self, mouse)
         if mouse == "RightButton" then
             RowMenu(self)
+        elseif IsShiftKeyDown() and self.entry and Hood.LinkInChat then
+            Hood.LinkInChat(self.entry)
         elseif self.entry and self.entry.decorID then
             DecorJump(self.entry)
         end
@@ -941,6 +963,25 @@ local function Build()
     frame.count:SetPoint("BOTTOM", 0, 12)
     frame.cooldown = Text(frame, "GameFontHighlightSmall", "RIGHT")
     frame.cooldown:SetPoint("BOTTOMRIGHT", -14, 12)
+    frame.cooldown:SetWidth(150)
+    -- Background scans (Housing/NeighbourhoodsExtras.lua).
+    if Hood.SetAutoScan then
+        local auto = Check(frame, "Scan every 30 min", function(v) Hood.SetAutoScan(v) end)
+        auto:SetPoint("BOTTOMRIGHT", -290, 12)
+        auto:SetChecked(Hood.AutoScanEnabled())
+        auto:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Background scans")
+            GameTooltip:AddLine("Scan All every 30 minutes, out of combat and outside instances, window open or not.", 1, 1, 1, true)
+            local other = Hood.StandAsideFor and Hood.StandAsideFor()
+            if other then
+                GameTooltip:AddLine(other .. " is loaded, so background scans are paused: both read through the same shared view and would mix up each other's answers.", 1, 0.5, 0.3, true)
+            end
+            GameTooltip:Show()
+        end)
+        auto:SetScript("OnLeave", GameTooltip_Hide)
+        frame.auto = auto
+    end
 
     local elapsed = 0
     frame:SetScript("OnUpdate", function(_, dt)

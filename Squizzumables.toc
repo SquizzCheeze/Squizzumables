@@ -87,6 +87,7 @@ Maps\EventTracker.lua
 Housing\Neighbourhoods.lua
 Housing\Decor.lua
 Housing\NeighbourhoodsWindow.lua
+Housing\NeighbourhoodsExtras.lua
 Quest\ObjectiveTracker.lua
 Quest\AchievementTracker.lua
 Quest\QuestExtras.lua

@@ -317,6 +317,10 @@ local function Snapshot(info)
         initiativeID = info.initiativeID, cycleID = info.currentCycleID,
         checked = time(), tasks = {}, rewards = {},
     }
+    -- Your own contribution to this endeavour (0 where you have none).
+    if type(info.playerTotalContribution) == "number" and info.playerTotalContribution > 0 then
+        e.mine = info.playerTotalContribution
+    end
     if type(info.currentProgress) == "number" and type(info.progressRequired) == "number"
         and info.progressRequired > 0 then
         e.pct = math.floor(info.currentProgress / info.progressRequired * 100 + 0.5)
@@ -346,6 +350,7 @@ function Hood.OnStored(fn) Hood.storedListeners[#Hood.storedListeners + 1] = fn 
 local function Store(guid, info)
     local db = DB()
     if not db then return end
+    local old = db.endeavours[guid]
     if info and type(info.title) == "string" and info.title ~= "" then
         db.endeavours[guid] = Snapshot(info)
         eq.emptyThisPass[guid] = nil
@@ -355,7 +360,7 @@ local function Store(guid, info)
         eq.empty = eq.empty + 1
     end
     for _, fn in ipairs(Hood.storedListeners) do
-        local ok, err = pcall(fn, guid, db.endeavours[guid])
+        local ok, err = pcall(fn, guid, db.endeavours[guid], old)
         if not ok then geterrorhandler()(err) end
     end
     Changed()
@@ -793,6 +798,7 @@ local function Help()
     Say("/sqhood here - the endeavour of the neighbourhood you stand in")
     Say("/sqhood visit <number> - shows a button that visits a house from /sqhood houses")
     Say("/sqhood houses - houses that can be visited this session")
+    Say("/sqhood auto - background scans every 30 minutes on/off")
     Say("/sqhood catalog - state of the housing catalog read (and read it again)")
     Say("/sqhood verbose - toggle a line per answer")
     Say("/sqhood stop | wipe")
@@ -880,6 +886,12 @@ SlashCmdList.SQUIZZHOOD = function(msg)
         b:SetText("Visit " .. tostring(v.h.owner))
         b:Show()
         Say("click the button at the top of the screen to visit %s.", tostring(v.h.owner))
+    elseif cmd == "auto" then
+        if not Hood.SetAutoScan then Say("not available."); return end
+        Hood.SetAutoScan(not Hood.AutoScanEnabled())
+        Say("background scans %s.", Hood.AutoScanEnabled() and "on (every 30 min)" or "off")
+        local other = Hood.StandAsideFor and Hood.StandAsideFor()
+        if other and Hood.AutoScanEnabled() then Say("paused while %s is loaded.", other) end
     elseif cmd == "catalog" then
         local D2 = Hood.Decor
         if not D2 then Say("decor module not loaded."); return end
