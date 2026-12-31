@@ -281,6 +281,7 @@ end
 -- Also fed by the player browsing Blizzard's house finder (no request of
 -- ours outstanding): the list is the same, so it is recorded either way.
 local function OnFinderList(infos)
+    if Hood.NoteFinderList then Hood.NoteFinderList(infos) end
     local cb = publicPending
     publicPending = nil
     local db = DB()
@@ -575,6 +576,111 @@ function Hood.VisitCooldownLeft()
     return ok and left or 0
 end
 
+-- ----------------------------------------------------------------------------
+-- Visiting a PUBLIC neighbourhood: the house finder's own "Visit", which
+-- reserves a free plot to look at and ports you there
+-- (C_Housing.HouseFinderRequestReservationAndPort; not restricted, unlike
+-- VisitHouse). The steps, from Blizzard's finder:
+--   1. the neighbourhood must be in the finder list the server sent LAST
+--      (otherwise the reservation is refused), so refresh it when stale;
+--   2. RequestHouseFinderNeighborhoodData -> HOUSE_FINDER_NEIGHBORHOOD_DATA_RECIEVED
+--      lists the plots; a free one has ownerType None (0);
+--   3. reserve it -> HOUSE_RESERVATION_RESPONSE_RECIEVED(result).
+-- Only a GRANTED reservation costs the visit cooldown.
+-- ----------------------------------------------------------------------------
+
+local FINDER_FRESH = 60
+local finderAt, finderSeen = nil, {}
+local tour = nil   -- { guid, step = "list"|"plots"|"reserve", onResult, timer }
+
+function Hood.NoteFinderList(infos)
+    finderAt = GetTime()
+    wipe(finderSeen)
+    for _, info in ipairs(type(infos) == "table" and infos or {}) do
+        if info.neighborhoodGUID then finderSeen[info.neighborhoodGUID] = true end
+    end
+end
+
+local function TourDone(ok, text)
+    local t = tour
+    tour = nil
+    if t and t.timer then t.timer:Cancel() end
+    Say(text)
+    if t and t.onResult then t.onResult(ok, text) end
+    Changed()
+end
+
+local function TourTimeout(step)
+    if tour and tour.timer then tour.timer:Cancel() end
+    local t = tour
+    t.timer = C_Timer.NewTimer(ANSWER_TIMEOUT, function()
+        if tour == t and t.step == step then TourDone(false, "the house finder did not answer. Try again in a moment.") end
+    end)
+end
+
+local function TourAskPlots()
+    local db = DB()
+    local hood = db and db.hoods[tour.guid]
+    if not finderSeen[tour.guid] then
+        TourDone(false, "that neighbourhood is no longer in the house finder's list, so it cannot be visited from here.")
+        return
+    end
+    tour.step = "plots"
+    TourTimeout("plots")
+    C_Housing.RequestHouseFinderNeighborhoodData(tour.guid, hood and hood.name or "")
+end
+
+function Hood.TourBusy() return tour ~= nil end
+
+function Hood.TourPublic(guid, onResult)
+    if tour then Say("already on the way somewhere."); return end
+    local why = PauseReason()
+    if why then Say("can't visit right now: %s.", why); return end
+    if C_Housing.DoesFactionMatchNeighborhood and C_Housing.DoesFactionMatchNeighborhood(guid) == false then
+        Say("that neighbourhood belongs to the other faction.")
+        return
+    end
+    tour = { guid = guid, onResult = onResult }
+    Changed()
+    if finderAt and GetTime() - finderAt < FINDER_FRESH then
+        TourAskPlots()
+    else
+        tour.step = "list"
+        TourTimeout("list")
+        publicPending = function() if tour and tour.step == "list" then TourAskPlots() end end
+        C_Housing.HouseFinderRequestNeighborhoods()
+    end
+end
+
+local function OnTourPlots(plots)
+    if not (tour and tour.step == "plots") then return end
+    local free
+    for _, p in ipairs(type(plots) == "table" and plots or {}) do
+        if p.plotID and (p.ownerType == nil or p.ownerType == 0) then free = p; break end
+    end
+    if not free then
+        TourDone(false, "no free plot to visit there. Visit through someone who lives there instead.")
+        return
+    end
+    tour.step = "reserve"
+    TourTimeout("reserve")
+    C_Housing.HouseFinderRequestReservationAndPort(tour.guid, free.plotID)
+end
+
+local function OnTourReserved(result)
+    if not (tour and tour.step == "reserve") then return end
+    if result == Enum.HousingResult.Success then
+        TourDone(true, "on your way.")
+    elseif result == Enum.HousingResult.BoundToStartingArea then
+        TourDone(false, "you can't leave from here (" .. tostring(SPELL_FAILED_NOT_HERE) .. ").")
+    else
+        local name = tostring(result)
+        for k, v in pairs(Enum.HousingResult) do if v == result then name = k end end
+        TourDone(false, "the visit was refused (" .. name .. ").")
+    end
+end
+Hood.OnTourPlots, Hood.OnTourReserved = OnTourPlots, OnTourReserved
+
 -- Decor names for a reward, from the housing catalog (nil when unknown).
 function Hood.DecorName(decorID)
     if not (decorID and C_HousingCatalog and C_HousingCatalog.GetCatalogEntryInfoByRecordID) then return nil end
@@ -791,6 +897,8 @@ ev:RegisterEvent("VIEW_HOUSES_LIST_RECIEVED")
 ev:RegisterEvent("PLAYER_HOUSE_LIST_UPDATED")
 ev:RegisterEvent("NEIGHBORHOOD_LIST_UPDATED")
 ev:RegisterEvent("NEIGHBORHOOD_INITIATIVE_UPDATED")
+ev:RegisterEvent("HOUSE_FINDER_NEIGHBORHOOD_DATA_RECIEVED")
+ev:RegisterEvent("HOUSE_RESERVATION_RESPONSE_RECIEVED")
 ev:SetScript("OnEvent", function(_, event, ...)
     if event == "VIEW_HOUSES_LIST_RECIEVED" then
         OnHousesList(...)
@@ -800,12 +908,16 @@ ev:SetScript("OnEvent", function(_, event, ...)
         if ownPending then
             local cb = ownPending
             ownPending = nil
-            Say("your houses: %d.", n)
+            Note("your houses: %d.", n)
             if type(cb) == "function" then cb() end
         end
     elseif event == "NEIGHBORHOOD_LIST_UPDATED" then
         local _, infos = ...
         OnFinderList(infos)
+    elseif event == "HOUSE_FINDER_NEIGHBORHOOD_DATA_RECIEVED" then
+        Hood.OnTourPlots(...)
+    elseif event == "HOUSE_RESERVATION_RESPONSE_RECIEVED" then
+        Hood.OnTourReserved(...)
     elseif event == "NEIGHBORHOOD_INITIATIVE_UPDATED" then
         OnInitiativeUpdated()
     end

@@ -131,7 +131,7 @@ local function Collect()
     if tab.key == "public" then
         for guid, hood in pairs(db.hoods) do
             if hood.public then
-                list[#list + 1] = { guid = guid, who = hood.owner or "-", hoodName = hood.name }
+                list[#list + 1] = { guid = guid, who = hood.owner or "-", hoodName = hood.name, public = true }
             end
         end
     else
@@ -193,7 +193,14 @@ local function RowTooltip(row)
             GameTooltip:AddLine(e.description, 0.9, 0.9, 0.9, true)
         end
         if e.progress and e.required then
-            GameTooltip:AddDoubleLine("Progress", string.format("%s / %s (%s%%)", e.progress, e.required,
+            -- Progress comes back fractional (621.03369140625): two decimals,
+            -- or none for a whole number.
+            local function Num(x)
+                if type(x) ~= "number" then return tostring(x) end
+                if x == math.floor(x) then return tostring(x) end
+                return string.format("%.2f", x)
+            end
+            GameTooltip:AddDoubleLine("Progress", string.format("%s / %s (%s%%)", Num(e.progress), Num(e.required),
                 tostring(e.pct or "?")), 1, 1, 1, 1, 1, 1)
         end
         local left = e.endsAt and Clock(e.endsAt - time())
@@ -268,6 +275,12 @@ local function SetVisit(row, entry)
             v.mode = "find"
             v.label:SetText("Find")
             v.label:SetTextColor(C("text")[1], C("text")[2], C("text")[3])
+            v:Enable()
+        elseif entry and entry.public then
+            -- The house finder's own Visit: a free plot there (Hood.TourPublic).
+            v.mode = "tour"
+            v.label:SetText(Hood.TourBusy() and "..." or "Visit")
+            v.label:SetTextColor(Accent())
             v:Enable()
         else
             v.mode = nil
@@ -458,6 +471,11 @@ local function NewRow(i)
         if self.mode == "find" and row.entry and row.entry.key then
             self.label:SetText("...")
             Hood.FetchPerson(row.entry.key)
+        elseif self.mode == "tour" and row.entry then
+            self.label:SetText("...")
+            Hood.TourPublic(row.entry.guid, function(ok)
+                if ok and frame:IsShown() and not InCombatLockdown() then frame:Hide() end
+            end)
         elseif self.mode == "visit" and not InCombatLockdown() then
             frame:Hide()
         end
@@ -472,6 +490,11 @@ local function NewRow(i)
         elseif self.mode == "find" then
             GameTooltip:SetText("Find their houses")
             GameTooltip:AddLine("House details only last one session. This asks again, then the button becomes Visit.", 1, 1, 1, true)
+        elseif self.mode == "tour" then
+            GameTooltip:SetText("Visit this neighbourhood")
+            GameTooltip:AddLine("Does what Visit does in Blizzard's house finder: takes you to a free plot there to look around. It uses the visit cooldown.", 1, 1, 1, true)
+            local cd = Hood.VisitCooldownLeft()
+            if cd > 0 then GameTooltip:AddLine("On cooldown: " .. (Clock(cd) or ""), 1, 0.4, 0.4) end
         else
             GameTooltip:SetText("No house known here")
             GameTooltip:AddLine("Public neighbourhoods can be visited through Blizzard's house finder, or through a friend who lives there.", 1, 1, 1, true)
