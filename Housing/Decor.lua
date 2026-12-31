@@ -198,6 +198,156 @@ function Decor.SetVendorAlways(npcID, value)
 end
 
 -- ============================================================================
+-- The whole housing catalog (C_HousingCatalog searcher), once per session
+-- ============================================================================
+-- Same set-up as Blizzard's dashboard catalog (Blizzard_HousingDashboardCatalog.lua):
+-- a searcher with collected AND uncollected entries, base variants only, run
+-- by hand. Results are variant IDs {recordID, entryType, variantIdentifier};
+-- each decor's details are read in slices of CATALOG_SLICE per frame, since a
+-- catalog of a few thousand entries would hitch read in one go. Kept for the
+-- session only (names, owned counts and source text all come from the client).
+--
+-- Each decor's sourceText ("Vendor: Griftah", the catalog preview's text) is
+-- split into "Label: value" lines. A VENDOR line whose name appears in an
+-- endeavour's description links that decor to the endeavour without anyone
+-- having opened the vendor (Decor.CatalogInitiatives).
+
+local CATALOG_SLICE = 150
+local catalog = nil            -- [decorID] = { name, owned, sourceText, lines, vendor }
+local catalogState = "none"    -- none | loading | ready | failed
+local searcher
+
+local VENDOR_LABELS = { vendor = true }
+if type(_G.BATTLE_PET_SOURCE_3) == "string" then VENDOR_LABELS[_G.BATTLE_PET_SOURCE_3:lower()] = true end
+
+local function Plain(s)
+    s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
+    s = s:gsub("|H.-|h(.-)|h", "%1"):gsub("|n", "\n")
+    return s
+end
+
+local function ParseSource(text)
+    local lines, vendor = {}, nil
+    if type(text) ~= "string" or text == "" then return lines, nil end
+    for line in Plain(text):gmatch("[^\n]+") do
+        local label, value = line:match("^%s*([^:]+):%s*(.-)%s*$")
+        if label then
+            lines[#lines + 1] = { label = label, value = value }
+            if not vendor and VENDOR_LABELS[label:lower()] and value ~= "" then vendor = value end
+        else
+            local t = line:match("^%s*(.-)%s*$")
+            if t ~= "" then lines[#lines + 1] = { value = t } end
+        end
+    end
+    return lines, vendor
+end
+
+local function CacheEntry(info)
+    local lines, vendor = ParseSource(info.sourceText)
+    return { name = info.name,
+        owned = (info.totalNumStored or 0) + (info.totalNumPlaced or 0) + (info.remainingRedeemable or 0),
+        sourceText = info.sourceText, lines = lines, vendor = vendor }
+end
+
+local function ReadResults()
+    local ok, ids = pcall(searcher.GetCatalogSearchResults, searcher)
+    if not ok or type(ids) ~= "table" then catalogState = "failed"; return end   -- no retry loop from Draw
+    local fresh, i = {}, 0
+    local function Slice()
+        for _ = 1, CATALOG_SLICE do
+            i = i + 1
+            local id = ids[i]
+            if not id then
+                catalog = fresh
+                catalogState = "ready"
+                Hood.Changed()
+                return
+            end
+            if id.recordID and (not DECOR_TYPE or id.entryType == DECOR_TYPE) and not fresh[id.recordID] then
+                local info = EntryByRecord(id.recordID)
+                if info then fresh[id.recordID] = CacheEntry(info) end
+            end
+        end
+        C_Timer.After(0, Slice)
+    end
+    Slice()
+end
+
+function Decor.LoadCatalog()
+    if catalogState == "loading" then return end
+    if not (C_HousingCatalog and C_HousingCatalog.CreateCatalogSearcher) then return end
+    catalogState = "loading"
+    if not searcher then
+        searcher = C_HousingCatalog.CreateCatalogSearcher()
+        local function Try(method, ...)
+            if searcher[method] then pcall(searcher[method], searcher, ...) end
+        end
+        Try("SetAutoUpdateOnParamChanges", false)
+        Try("SetStoredOnly", false)
+        Try("SetBaseVariantOnly", true)
+        Try("SetCollected", true)
+        Try("SetUncollected", true)
+        searcher:SetResultsUpdatedCallback(function()
+            if searcher.IsSearchInProgress and searcher:IsSearchInProgress() then return end
+            ReadResults()
+        end)
+    end
+    searcher:RunSearch()
+    C_Timer.After(30, function()
+        if catalogState == "loading" then catalogState = "failed"; Hood.Changed() end
+    end)
+    Hood.Changed()
+end
+
+function Decor.CatalogState() return catalogState, catalog end
+
+-- Endeavours whose title or description names this decor's catalog vendor.
+-- Memoised per vendor name; cleared when a new endeavour text arrives.
+local linkMemo, linkMemoTexts = {}, 0
+local function CatalogInitiatives(db, vendor)
+    if not vendor then return nil end
+    local texts = db.initiativeText or {}
+    local n = 0
+    for _ in pairs(texts) do n = n + 1 end
+    if n ~= linkMemoTexts then wipe(linkMemo); linkMemoTexts = n end
+    local hit = linkMemo[vendor]
+    if hit == nil then
+        hit = false
+        local words = NameWords(vendor)
+        if #words > 0 then
+            for id, text in pairs(texts) do
+                local all = true
+                for _, w in ipairs(words) do
+                    if not text:find(w, 1, true) then all = false; break end
+                end
+                if all then
+                    hit = hit or {}
+                    hit[id] = true
+                end
+            end
+        end
+        linkMemo[vendor] = hit
+    end
+    return hit or nil
+end
+
+-- A learned vendor of this name that is always there (so the catalog's vendor
+-- line must not tie the decor to an endeavour).
+local function LearnedPermanent(db, vendorName)
+    for _, v in pairs(db.vendors) do
+        if v.name == vendorName and Decor.IsPermanent(v) then return true end
+    end
+    return false
+end
+
+function Decor.CatalogInitiativesFor(decorID)
+    local db = D()
+    local c = catalog and catalog[decorID]
+    if not (db and c and c.vendor) or LearnedPermanent(db, c.vendor) then return nil end
+    return CatalogInitiatives(db, c.vendor), c.vendor
+end
+
+-- ============================================================================
 -- The decor list
 -- ============================================================================
 
@@ -282,13 +432,42 @@ function Decor.List()
             end
         end
     end
+    -- The whole catalog: every decor, linked to an endeavour where its catalog
+    -- vendor is named in one (CatalogInitiatives).
+    if catalog then
+        local permanent = {}
+        for _, v in pairs(db.vendors) do
+            if v.name and Decor.IsPermanent(v) then permanent[v.name] = true end
+        end
+        for decorID, c in pairs(catalog) do
+            local d = Get(decorID, c.name)
+            d.catalog = c
+            local ids = c.vendor and not permanent[c.vendor] and CatalogInitiatives(db, c.vendor)
+            if ids then
+                local merged = false
+                for _, s in ipairs(d.sources) do
+                    if s.kind == "vendor" and s.vendor == c.vendor then merged = true end
+                end
+                if not merged then
+                    d.sources[#d.sources + 1] = { kind = "vendor", vendor = c.vendor, fromCatalog = true,
+                        always = false, initiatives = ids }
+                end
+                for id in pairs(ids) do d.initiatives[id] = true end
+            end
+        end
+    end
     local people = PeopleIndex(db)
     local running = RunningNow(db)
     local out = {}
     for decorID, d in pairs(byID) do
         d.seenSource = nil
-        d.owned = Decor.Owned(decorID)
-        d.name = Decor.Name(decorID, d.fallbackName)
+        if d.catalog then
+            d.owned, d.name = d.catalog.owned, d.catalog.name or d.fallbackName
+        else
+            d.owned = Decor.Owned(decorID)
+            d.name = Decor.Name(decorID, d.fallbackName)
+        end
+        d.fromEndeavour = next(d.initiatives) ~= nil
         d.wish = db.wishlist[decorID] and true or false
         d.where = {}
         local seen = {}
@@ -362,6 +541,9 @@ local function Gives(db, e, decorID)
             end
         end
     end
+    -- Not opened, but the catalog names a vendor this endeavour mentions.
+    local ids, vendorName = Decor.CatalogInitiativesFor(decorID)
+    if ids and ids[e.initiativeID] then return "vendor", { name = vendorName } end
     return nil
 end
 
@@ -435,6 +617,8 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("MERCHANT_SHOW")
 ev:RegisterEvent("MERCHANT_UPDATE")
 ev:RegisterEvent("PLAYER_LOGIN")
+ev:RegisterEvent("HOUSING_STORAGE_UPDATED")
+local storageTimer
 ev:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
         local db = D()
@@ -443,6 +627,15 @@ ev:SetScript("OnEvent", function(_, event)
         for k, t in pairs(db.alerted) do
             if now - t > ALERT_KEEP then db.alerted[k] = nil end
         end
+        -- Wishlist alerts can come from catalog links, so have the catalog
+        -- ready before a scan can run (after login settles).
+        if next(db.wishlist) then C_Timer.After(15, Decor.LoadCatalog) end
+        return
+    elseif event == "HOUSING_STORAGE_UPDATED" then
+        -- Owned counts changed (bought, placed, destroyed): re-read, debounced.
+        if catalogState ~= "ready" then return end
+        if storageTimer then storageTimer:Cancel() end
+        storageTimer = C_Timer.NewTimer(2, function() storageTimer = nil; Decor.LoadCatalog() end)
         return
     end
     LearnSoon()

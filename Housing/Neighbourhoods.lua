@@ -793,6 +793,7 @@ local function Help()
     Say("/sqhood here - the endeavour of the neighbourhood you stand in")
     Say("/sqhood visit <number> - shows a button that visits a house from /sqhood houses")
     Say("/sqhood houses - houses that can be visited this session")
+    Say("/sqhood catalog - state of the housing catalog read (and read it again)")
     Say("/sqhood verbose - toggle a line per answer")
     Say("/sqhood stop | wipe")
 end
@@ -879,6 +880,14 @@ SlashCmdList.SQUIZZHOOD = function(msg)
         b:SetText("Visit " .. tostring(v.h.owner))
         b:Show()
         Say("click the button at the top of the screen to visit %s.", tostring(v.h.owner))
+    elseif cmd == "catalog" then
+        local D2 = Hood.Decor
+        if not D2 then Say("decor module not loaded."); return end
+        local state, cat = D2.CatalogState()
+        local n, withVendor = 0, 0
+        for _, c in pairs(cat or {}) do n = n + 1; if c.vendor then withVendor = withVendor + 1 end end
+        Say("housing catalog: %s, %d decor, %d naming a vendor.", state, n, withVendor)
+        if state ~= "loading" then D2.LoadCatalog(); Say("reading it again...") end
     elseif cmd == "verbose" then
         Hood.verbose = not Hood.verbose
         Say("verbose %s.", Hood.verbose and "on" or "off")

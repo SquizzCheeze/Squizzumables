@@ -53,7 +53,8 @@ local DECOR_SORTS = {
 -- The two filter checkboxes mean different things on the Decor tab.
 local FILTERS = {
     people = { { flag = "onlyActive", label = "Active endeavours only" }, { flag = "onlyDecor", label = "Decor rewards only" } },
-    decor  = { { flag = "decorAvail", label = "Available now only" },    { flag = "decorWish", label = "Wishlist only" } },
+    decor  = { { flag = "decorAvail", label = "Available now" }, { flag = "decorWish", label = "Wishlist" },
+               { flag = "decorEndeavour", label = "Endeavour decor only" } },
 }
 local HEADINGS = {
     people = { who = "Who", hood = "Neighbourhood", title = "Endeavour", bar = "Progress", left = "Time left", checked = "Read" },
@@ -153,6 +154,7 @@ local function DecorMatches(d, needle)
     if needle == "" then return true end
     local function has(s) return type(s) == "string" and s:lower():find(needle, 1, true) end
     if has(d.name) then return true end
+    if d.catalog and d.catalog.sourceText and has(d.catalog.sourceText) then return true end
     for _, s in ipairs(d.sources) do
         if has(s.title) or has(s.vendor) then return true end
         for id in pairs(s.initiatives or {}) do
@@ -169,6 +171,7 @@ local function CollectDecor(u)
     local needle = search:lower()
     for _, d in ipairs(Hood.Decor.List()) do
         if (not u.decorAvail or #d.where > 0 or d.always) and (not u.decorWish or d.wish)
+            and (not u.decorEndeavour or d.fromEndeavour)
             and DecorMatches(d, needle) then
             list[#list + 1] = d
         end
@@ -523,6 +526,10 @@ local function DrawDecorRow(row, d)
         row.title:SetText((s.title or "?") .. more)
     elseif s then
         row.title:SetText("|cff66ccff" .. (s.vendor or "Vendor") .. "|r" .. more)
+    elseif d.catalog and d.catalog.lines[1] then
+        -- Catalog-only decor: the game's first source line, e.g. "Vendor: Ribbit".
+        local l = d.catalog.lines[1]
+        row.title:SetText("|cff999999" .. (l.label and (l.label .. ": ") or "") .. (l.value or "") .. "|r")
     else
         row.title:SetText("")
     end
@@ -561,6 +568,14 @@ function Draw()
     frame.onlyDecor.text:SetText(f[2].label)
     frame.onlyActive:SetChecked(u[f[1].flag])
     frame.onlyDecor:SetChecked(u[f[2].flag])
+    frame.onlyThird:SetShown(f[3] ~= nil)
+    frame.onlyThird.text:SetShown(f[3] ~= nil)
+    if f[3] then
+        frame.onlyThird.text:SetText(f[3].label)
+        frame.onlyThird:SetChecked(u[f[3].flag])
+    end
+    -- The whole catalog is read the first time the Decor tab is shown.
+    if decorTab and Hood.Decor and Hood.Decor.CatalogState() == "none" then Hood.Decor.LoadCatalog() end
     local sorts, current = decorTab and DECOR_SORTS or SORTS, decorTab and (u.decorSort or "name") or u.sort
     for _, s in ipairs(sorts) do
         if s.key == current then frame.sort:SetText("Sort: " .. s.label) end
@@ -577,9 +592,10 @@ function Draw()
         local anyone = db and next(db.hoods)
         local text = Hood.Busy() and "Looking..." or anyone and "Nothing matches on this tab."
             or "Nothing known yet. Press Scan All."
-        if decorTab and anyone and not Hood.Busy() then
-            text = "No decor matches. Decor appears here from endeavour rewards, and from any\n"
-                .. "neighbourhood vendor you open (it remembers what they sell)."
+        if decorTab and Hood.Decor and Hood.Decor.CatalogState() == "loading" then
+            text = "Reading the housing catalog..."
+        elseif decorTab and not Hood.Busy() then
+            text = "No decor matches."
         end
         frame.empty:SetText(text)
         frame.empty:Show()
@@ -597,6 +613,9 @@ local function Tick()
     local status = Hood.Status()
     local cd = Hood.VisitCooldownLeft()
     local cdText = cd > 0 and ("Visit cooldown: " .. (Clock(cd) or "")) or "Visit: ready"
+    if not status and Hood.Decor and Hood.Decor.CatalogState() == "loading" then
+        status = "Reading the housing catalog..."
+    end
     frame.status:SetText(status or "")
     frame.cooldown:SetText(cdText)
 end
@@ -858,7 +877,9 @@ local function Build()
     local function Filter(n)
         return function(v)
             local u2 = UI()
-            u2[FILTERS[IsDecorTab(u2) and "decor" or "people"][n].flag] = v
+            local spec = FILTERS[IsDecorTab(u2) and "decor" or "people"][n]
+            if not spec then return end
+            u2[spec.flag] = v
             offset = 0
             Draw()
         end
@@ -866,7 +887,10 @@ local function Build()
     frame.onlyActive = Check(frame, "Active endeavours only", Filter(1))
     frame.onlyActive:SetPoint("LEFT", box, "RIGHT", 16, 0)
     frame.onlyDecor = Check(frame, "Decor rewards only", Filter(2))
-    frame.onlyDecor:SetPoint("LEFT", frame.onlyActive, "RIGHT", 150, 0)
+    -- Each box follows the previous one's label, so relabelling per tab reflows.
+    frame.onlyDecor:SetPoint("LEFT", frame.onlyActive.text, "RIGHT", 16, 0)
+    frame.onlyThird = Check(frame, "", Filter(3))
+    frame.onlyThird:SetPoint("LEFT", frame.onlyDecor.text, "RIGHT", 16, 0)
     frame.sort = FlatButton(frame, "Sort", 150, 20)
     frame.sort:SetPoint("TOPRIGHT", -14, -68)
     frame.sort:SetScript("OnClick", function()
