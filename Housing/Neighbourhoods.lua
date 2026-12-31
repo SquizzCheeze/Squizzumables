@@ -514,13 +514,38 @@ local function Help()
     Say("/sqhood list [bnet|guild|me|public] - what is known")
     Say("/sqhood rewards - decor that endeavours reward")
     Say("/sqhood here - the endeavour of the neighbourhood you stand in")
-    Say("/sqhood visit <number> - test visiting a house from /sqhood houses")
+    Say("/sqhood visit <number> - shows a button that visits a house from /sqhood houses")
     Say("/sqhood houses - houses that can be visited this session")
     Say("/sqhood verbose - toggle a line per answer")
     Say("/sqhood stop | wipe")
 end
 
 local visitList = {}
+
+-- C_Housing.VisitHouse is protected: a plain addon call is silently ignored
+-- (measured 2026-12-31). Blizzard's sanctioned route is the secure action
+-- type "visithouse" (SecureTemplates.lua), run by a real click. Attributes
+-- may only be written out of combat.
+local visitButton
+function Hood.VisitButton()
+    if visitButton then return visitButton end
+    local b = CreateFrame("Button", "SquizzumablesHoodVisitButton", UIParent,
+        "SecureActionButtonTemplate, UIPanelButtonTemplate")
+    b:SetSize(220, 28)
+    b:SetPoint("TOP", UIParent, "TOP", 0, -120)
+    b:SetFrameStrata("DIALOG")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("type", "visithouse")
+    b:HookScript("OnClick", function(self)
+        if not InCombatLockdown() then self:Hide() end
+    end)
+    local close = CreateFrame("Button", nil, b, "UIPanelCloseButton")
+    close:SetPoint("LEFT", b, "RIGHT", 0, 0)
+    close:SetScript("OnClick", function() if not InCombatLockdown() then b:Hide() end end)
+    b:Hide()
+    visitButton = b
+    return b
+end
 
 SLASH_SQUIZZHOOD1 = "/sqhood"
 SlashCmdList.SQUIZZHOOD = function(msg)
@@ -574,8 +599,14 @@ SlashCmdList.SQUIZZHOOD = function(msg)
     elseif cmd == "visit" then
         local v = visitList[tonumber(arg) or 0]
         if not v then Say("pick a number from /sqhood houses."); return end
-        local ok, err = pcall(C_Housing.VisitHouse, v.guid, v.h.houseGUID, v.h.plotID)
-        Say("VisitHouse: %s %s", ok and "called" or "refused", ok and "" or tostring(err))
+        if InCombatLockdown() then Say("not in combat."); return end
+        local b = Hood.VisitButton()
+        b:SetAttribute("house-neighborhood-guid", v.guid)
+        b:SetAttribute("house-guid", v.h.houseGUID)
+        b:SetAttribute("house-plot-id", tostring(v.h.plotID))
+        b:SetText("Visit " .. tostring(v.h.owner))
+        b:Show()
+        Say("click the button at the top of the screen to visit %s.", tostring(v.h.owner))
     elseif cmd == "verbose" then
         Hood.verbose = not Hood.verbose
         Say("verbose %s.", Hood.verbose and "on" or "off")
