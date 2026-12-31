@@ -786,6 +786,13 @@ local function DrawRow(row, entry)
         row.line1:SetText(entry.hoodName)
         local sub = table.concat(entry.people, ", ")
         if sub == "" then sub = entry.owner or "" end
+        -- The running endeavour leads the second line, in its colour, so it
+        -- shows without selecting the row; the people follow in muted.
+        if Running(entry.e) then
+            local c = EColor(entry.e)
+            local title = string.format("|cff%02x%02x%02x%s|r", c[1] * 255, c[2] * 255, c[3] * 255, entry.e.title)
+            sub = sub ~= "" and (title .. "  \194\183  " .. sub) or title
+        end
         row.line2:SetText(sub)
         row.star:SetShown(entry.fav and true or false)
         local e = entry.e
