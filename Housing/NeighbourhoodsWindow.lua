@@ -205,11 +205,25 @@ local function RowTooltip(row)
         end
         local left = e.endsAt and Clock(e.endsAt - time())
         GameTooltip:AddDoubleLine("Ends", left and (left .. " left") or (e.endsAt and "ended" or "?"), 1, 1, 1, 1, 1, 1)
-        if e.tasks and #e.tasks > 0 then
+        -- The game only sends TASKS for your ACTIVE neighbourhood (Blizzard's
+        -- dashboard hides them for any other). Another neighbourhood running the
+        -- same endeavour (same initiativeID) has been read with them, so borrow
+        -- those, labelled: tasks are presumed to belong to the endeavour, not
+        -- the neighbourhood (unverified).
+        local tasks, borrowed = e.tasks, false
+        if not (tasks and #tasks > 0) and e.initiativeID and db then
+            for _, other in pairs(db.endeavours) do
+                if other.initiativeID == e.initiativeID and other.tasks and #other.tasks > 0 then
+                    tasks, borrowed = other.tasks, true
+                    break
+                end
+            end
+        end
+        if tasks and #tasks > 0 then
             GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("Tasks", 1, 0.82, 0)
-            for i, t in ipairs(e.tasks) do
-                if i > 12 then GameTooltip:AddLine(string.format("...and %d more", #e.tasks - 12), 0.6, 0.6, 0.6); break end
+            GameTooltip:AddLine(borrowed and "Tasks (as listed in your active neighbourhood)" or "Tasks", 1, 0.82, 0)
+            for i, t in ipairs(tasks) do
+                if i > 12 then GameTooltip:AddLine(string.format("...and %d more", #tasks - 12), 0.6, 0.6, 0.6); break end
                 GameTooltip:AddDoubleLine(t.name or "?", t.amount and ("+" .. t.amount) or "", 0.9, 0.9, 0.9, 0.6, 0.9, 0.6)
             end
         end
