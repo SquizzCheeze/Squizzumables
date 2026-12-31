@@ -857,7 +857,7 @@ BH.ApplyDefaults = ApplyDefaults
 -- Each receives (db, settings). They only ever repair existing data: a fresh
 -- install is stamped at DB_VERSION and skips all of them, so it cannot be
 -- retroactively "fixed" into defaults that no longer apply.
-local DB_VERSION = 9
+local DB_VERSION = 10
 
 local MIGRATIONS = {
     -- v1: the lust alert shipped with enabled = false by mistake.
@@ -1057,6 +1057,20 @@ local MIGRATIONS = {
         for _, profile in pairs(db.profiles or {}) do
             Carry(profile.settings, profile.positions)
         end
+    end,
+
+    -- v10 (2.23): Target Distance's default layer moved from HIGH, which drew
+    -- its "?" over every window, to "With Target Frame". Only the exact old
+    -- default moves; a versioned migration runs once, so picking High again
+    -- afterwards sticks.
+    [10] = function(db, s)
+        local function Move(settings)
+            if type(settings) == "table" and settings.targetDistanceStrata == "HIGH" then
+                settings.targetDistanceStrata = "TARGET"
+            end
+        end
+        Move(s)
+        for _, profile in pairs(db.profiles or {}) do Move(profile.settings) end
     end,
 }
 

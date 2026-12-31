@@ -289,6 +289,7 @@ local ALIGNMENTS = {
 BH.TARGET_DISTANCE_ALIGNMENTS = ALIGNMENTS
 
 local STRATAS = {
+    { text = "With Target Frame", value = "TARGET" },
     { text = "Background", value = "BACKGROUND" },
     { text = "Low",        value = "LOW" },
     { text = "Medium",     value = "MEDIUM" },
@@ -342,6 +343,35 @@ function BH:BuildTargetDistanceFrame()
     return f
 end
 
+-- "With Target Frame" (the default since 2.23): the target frame's own strata,
+-- a few levels above it, so the readout is never hidden behind its frame but
+-- goes behind the same windows it does. HIGH drew it over every window
+-- (SquizzHood's, Blizzard's panels), a stray "?" in the middle of them (user
+-- report 2027-01-01). SquizzFrames' target frame when it is showing, else
+-- Blizzard's. Only reads the target frame, so it is safe in combat.
+local function TargetFrameNow()
+    local sf = _G.SquizzFramesUnitFrameTarget
+    if sf and sf:IsShown() then return sf end
+    local tf = _G.TargetFrame
+    if tf and tf:IsShown() then return tf end
+    return sf or tf
+end
+
+function BH:ApplyTargetDistanceLayer()
+    local f = self.targetDistanceFrame
+    if not f then return end
+    local strata = (self.settings or {}).targetDistanceStrata or "TARGET"
+    if strata ~= "TARGET" then
+        if f:GetFrameStrata() ~= strata then f:SetFrameStrata(strata) end
+        return
+    end
+    local tf = TargetFrameNow()
+    local want = tf and tf:GetFrameStrata() or "MEDIUM"
+    local level = tf and (tf:GetFrameLevel() + 5) or nil
+    if f:GetFrameStrata() ~= want then f:SetFrameStrata(want) end
+    if level and f:GetFrameLevel() ~= level then f:SetFrameLevel(level) end
+end
+
 --- Font size, alignment and strata, from settings.
 function BH:ApplyTargetDistanceStyle()
     local f = self.targetDistanceFrame
@@ -351,7 +381,7 @@ function BH:ApplyTargetDistanceStyle()
     local size = s.targetDistanceTextSize or DEFAULT_TEXT_SIZE
     f.text:SetFont("Fonts\\FRIZQT__.TTF", size, "OUTLINE")
     f.text:SetJustifyH(s.targetDistanceAlign or "CENTER")
-    f:SetFrameStrata(s.targetDistanceStrata or "HIGH")
+    self:ApplyTargetDistanceLayer()
 
     -- The box grows with the text so the drag region in unlock mode matches
     -- what is actually on screen, rather than a fixed rectangle the number
@@ -402,6 +432,9 @@ function BH:UpdateTargetDistance()
     end
 
     f:Show()
+    -- The target frame can appear or change frames (SquizzFrames on or off)
+    -- after login, so follow it on each pass. Cheap: it only sets on change.
+    self:ApplyTargetDistanceLayer()
 
     -- Unlock mode shows a sample rather than a live reading, so the frame can
     -- be positioned without needing something to target.

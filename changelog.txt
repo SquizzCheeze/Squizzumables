@@ -1,6 +1,14 @@
 Squizzumables Changelog
 =======================
 
+V2.23
+
+- Target Distance: new layer setting, With Target Frame, now the default.
+  The readout sits on the target frame's layer just above it, so windows
+  cover it the way they cover the target frame instead of a "?" showing on
+  top of them. If you had it on High (the old default) it moves over; pick
+  High again under Raid Tools if you want it on top.
+
 V2.22 (2026-12-31)
 
 - Minimap Buttons: new Bag Button option. The bar folds into one bag

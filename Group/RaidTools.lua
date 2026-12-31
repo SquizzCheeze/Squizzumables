@@ -936,10 +936,12 @@ local RAID_TOOLS = ns.Settings.Describe({
             { key = "targetDistanceTextSize", type = "slider", default = 18, min = 8, max = 48, step = 1,
               label = "Distance Text Size", tip = "Font size of the distance text.",
               when = DistanceOn, apply = DistanceStyle },
-            { key = "targetDistanceStrata", type = "dropdown", default = "HIGH", width = 160,
+            { key = "targetDistanceStrata", type = "dropdown", default = "TARGET", width = 160,
               items = function() return BH.TARGET_DISTANCE_STRATAS end,
               label = "Frame Strata",
-              tip = "How far in front of other frames the distance text sits. Raise it if something covers it.",
+              tip = "How far in front of other frames the distance text sits. With Target Frame puts it on the "
+                 .. "target frame's layer, just above it, so windows cover it the way they cover the target "
+                 .. "frame. Raise it if something covers it.",
               when = DistanceOn, apply = DistanceStyle },
             { key = "targetDistanceColor", type = "color", default = { r = 1, g = 1, b = 1 },
               label = "Distance Text Colour", tip = "Colour of the distance text.",
