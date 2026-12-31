@@ -113,8 +113,12 @@ local function CostText(i)
     local info = C_MerchantFrame and C_MerchantFrame.GetItemInfo and C_MerchantFrame.GetItemInfo(i)
     if info and info.price and info.price > 0 then parts[#parts + 1] = GetMoneyString(info.price) end
     for j = 1, GetMerchantItemCostInfo(i) or 0 do
-        local tex, value = GetMerchantItemCostItem(i, j)
-        if tex and value then parts[#parts + 1] = value .. " |T" .. tex .. ":0|t" end
+        local tex, value, link, currencyName = GetMerchantItemCostItem(i, j)
+        local name = currencyName
+        if not name and type(link) == "string" then name = link:match("|h%[(.-)%]|h") end
+        if tex and value then
+            parts[#parts + 1] = value .. " |T" .. tex .. ":0|t" .. (name and (" " .. name) or "")
+        end
     end
     return table.concat(parts, " ")
 end
@@ -248,14 +252,23 @@ local function Plain(s)
     return s
 end
 
+-- Plain, but keeping |T icons: a cost reads "5000" and an icon, and without
+-- the icon nobody can tell what it is paid in.
+local function Display(s)
+    s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|A.-|a", "")
+    s = s:gsub("|H.-|h(.-)|h", "%1"):gsub("|n", "\n")
+    return s
+end
+
 local function ParseSource(text)
     local lines, vendor = {}, nil
     if type(text) ~= "string" or text == "" then return lines, nil end
-    for line in Plain(text):gmatch("[^\n]+") do
-        local label, value = line:match("^%s*([^:]+):%s*(.-)%s*$")
+    for line in Display(text):gmatch("[^\n]+") do
+        local label, value = line:match("^%s*([^:|]+):%s*(.-)%s*$")
         if label then
             lines[#lines + 1] = { label = label, value = value }
-            if not vendor and VENDOR_LABELS[label:lower()] and value ~= "" then vendor = value end
+            local plain = Plain(value):match("^%s*(.-)%s*$")
+            if not vendor and VENDOR_LABELS[label:lower()] and plain ~= "" then vendor = plain end
         else
             local t = line:match("^%s*(.-)%s*$")
             if t ~= "" then lines[#lines + 1] = { value = t } end
@@ -264,11 +277,53 @@ local function ParseSource(text)
     return lines, vendor
 end
 
+local COST_LABELS = { cost = true }
+if type(_G.COSTS_LABEL) == "string" then COST_LABELS[_G.COSTS_LABEL:gsub(":%s*$", ""):lower()] = true end
+
 local function CacheEntry(info)
     local lines, vendor = ParseSource(info.sourceText)
+    local cost
+    for _, l in ipairs(lines) do
+        if l.label and COST_LABELS[l.label:lower()] and l.value ~= "" then cost = l.value; break end
+    end
     return { name = info.name,
         owned = (info.totalNumStored or 0) + (info.totalNumPlaced or 0) + (info.remainingRedeemable or 0),
-        sourceText = info.sourceText, lines = lines, vendor = vendor }
+        sourceText = info.sourceText, lines = lines, vendor = vendor, cost = cost }
+end
+
+-- A currency's name from its icon, for costs that carry only "5000" and the
+-- icon (the catalog's source text). Built once, the first time it is needed.
+-- Icons are shared now and then, so a currency you have seen wins.
+local currencyByIcon
+local function CurrencyByIcon()
+    if currencyByIcon then return currencyByIcon end
+    currencyByIcon = {}
+    local seen = {}
+    local get = C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo
+    if not get then return currencyByIcon end
+    for id = 1, 5000 do
+        local ok, info = pcall(get, id)
+        if ok and type(info) == "table" and info.iconFileID and type(info.name) == "string" and info.name ~= "" then
+            local icon = info.iconFileID
+            local discovered = info.discovered or (info.quantity or 0) > 0
+            if not currencyByIcon[icon] or (discovered and not seen[icon]) then
+                currencyByIcon[icon] = info.name
+                seen[icon] = discovered or nil
+            end
+        end
+    end
+    return currencyByIcon
+end
+
+-- Adds the currency's name after each icon in a cost that has none.
+function Decor.NameCurrencies(s)
+    if type(s) ~= "string" or not s:find("|T", 1, true) then return s end
+    if s:find("|t%s*%a") then return s end   -- already named (learned at the vendor)
+    local map = CurrencyByIcon()
+    return (s:gsub("(|T([^:|]+)[^|]*|t)", function(esc, tex)
+        local name = map[tonumber(tex) or tex]
+        return name and (esc .. " " .. name) or esc
+    end))
 end
 
 local function ReadResults()
@@ -493,7 +548,7 @@ function Decor.List()
                 end
                 if not merged then
                     d.sources[#d.sources + 1] = { kind = "vendor", vendor = c.vendor, fromCatalog = true,
-                        always = false, initiatives = ids or {}, during = known }
+                        always = false, initiatives = ids or {}, during = known, cost = c.cost }
                 end
                 for id in pairs(ids or {}) do d.initiatives[id] = true end
                 if known then d.knownEndeavour = known end

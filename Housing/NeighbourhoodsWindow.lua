@@ -317,7 +317,8 @@ local function SourceLine(s)
     local when = s.always and "always there"
         or (s.during and ("during " .. s.during))   -- a known endeavour vendor (Decor.KNOWN_VENDORS)
         or (#during > 0 and ("during " .. table.concat(during, ", ")) or "endeavour not known yet")
-    return string.format("%s, %s%s", s.vendor or "Vendor", when, (s.cost and s.cost ~= "") and (" - " .. s.cost) or "")
+    local cost = (s.cost and s.cost ~= "") and Hood.Decor.NameCurrencies(s.cost) or nil
+    return string.format("%s, %s%s", s.vendor or "Vendor", when, cost and ("\nCost: " .. cost) or "")
 end
 
 local function DecorMenu(owner, d)
@@ -563,14 +564,29 @@ local function SetVisit(entry)
     v:SetShown(v.mode ~= nil)
 end
 
+-- The big name never cuts off: one line at the spec's size if it fits,
+-- else two smaller lines, else three. Everything below hangs off it.
+local NAME_W = 450
+local NAME_FITS = { { 34, 1, 40 }, { 26, 2, 62 }, { 21, 3, 78 } }
+local function FitName(fs, text)
+    for i, fit in ipairs(NAME_FITS) do
+        fs:SetFontObject(T:Font("heading", fit[1]))
+        fs:SetWordWrap(fit[2] > 1)
+        fs:SetMaxLines(fit[2])
+        fs:SetSize(NAME_W, fit[3])
+        fs:SetText(text or "")
+        if i == #NAME_FITS or not fs:IsTruncated() then return end
+    end
+end
+
 local function DrawPeopleDetail(g)
     local d = frame.detail
     local e = g.e
     local running = Running(e)
     local c = EColor(e)
     frame.tint:SetVertexColor(c[1], c[2], c[3])
-    d.name:SetText(g.hoodName)
-    d.wish:Hide()
+    FitName(d.name, g.hoodName)
+    d.dpane:Hide()
     if running then
         d.endeavour:SetText(e.title)
         d.endeavour:SetTextColor(c[1], c[2], c[3])
@@ -648,8 +664,17 @@ local function DrawPeopleDetail(g)
     SetVisit(g)
 end
 
+local function ShowDecorIcon(slot, decorID, info, title, owned)
+    slot.decorID, slot.itemID, slot.title, slot.need = decorID, info and info.itemID, title, nil
+    if info and info.iconAtlas then slot.icon:SetAtlas(info.iconAtlas); slot.icon:Show()
+    elseif info and info.iconTexture then slot.icon:SetTexture(info.iconTexture); slot.icon:Show()
+    else slot.icon:Hide() end
+    slot.owned:SetShown(owned and owned > 0 or false)
+end
+
 local function DrawDecorDetail(dd)
     local d = frame.detail
+    local p = d.dpane
     local first = dd.where[1]
     local title = first and first.title
     if not title then
@@ -657,21 +682,17 @@ local function DrawDecorDetail(dd)
     end
     local c = title and T:GetEndeavourColor(title) or T.noEndeavour
     frame.tint:SetVertexColor(c[1], c[2], c[3])
-    d.name:SetText(dd.name or "?")
+    FitName(d.name, dd.name or "?")
     local s = dd.sources[1]
     local line
     if s and s.kind == "reward" then line = "Reward: " .. (s.title or "?")
     elseif s then line = (s.vendor or "Vendor") .. (s.during and (", during " .. s.during) or (s.always and ", always there" or ""))
     elseif dd.catalog and dd.catalog.lines[1] then
         local l = dd.catalog.lines[1]
-        line = (l.label and (l.label .. ": ") or "") .. (l.value or "")
+        line = (l.label and (l.label .. ": ") or "") .. Hood.Decor.NameCurrencies(l.value or "")
     end
     d.endeavour:SetText(line or "Source unknown")
     d.endeavour:SetTextColor(c[1], c[2], c[3])
-    d.wish.text:SetText(dd.wish and "Wished" or "Wishlist")
-    d.wish.text:SetTextColor(dd.wish and COL.accent[1] or COL.text[1], dd.wish and COL.accent[2] or COL.text[2],
-        dd.wish and COL.accent[3] or COL.text[3])
-    d.wish:Show()
     -- Owned / where now, in the progress row (no bar).
     d.progress:Show()
     d.bar:Hide()
@@ -680,55 +701,50 @@ local function DrawDecorDetail(dd)
     d.pctLabel:SetText("")
     d.left:SetText(#dd.where > 0 and string.format("%d place%s now", #dd.where, #dd.where == 1 and "" or "s")
         or (dd.always and "Always available" or ""))
-    -- Running now.
-    if #dd.where > 0 then
-        d.peopleHead:SetText("Running it now")
-        for i, fs in ipairs(d.names) do
-            local w = dd.where[i]
-            if #dd.where > MAX_NAMES and i == MAX_NAMES then
-                fs:SetText(string.format("+%d more", #dd.where - (MAX_NAMES - 1)))
-                fs:SetTextColor(COL.mutedOn[1], COL.mutedOn[2], COL.mutedOn[3])
-            else
-                fs:SetText(w and ((w.who or "?") .. (w.hoodName and ("  |cffb5d1c9" .. w.hoodName .. "|r") or "")) or "")
-                fs:SetTextColor(COL.text[1], COL.text[2], COL.text[3])
-            end
-        end
-        d.people:Show()
-    else
-        d.people:Hide()
-    end
-    -- The decor itself, with where it comes from.
-    local _, info = Hood.Decor.Owned(dd.decorID)
-    d.decorHead:SetText("Where it comes from")
-    for i, slot in ipairs(d.icons) do
-        if i == 1 then
-            slot.decorID, slot.itemID, slot.title, slot.need = dd.decorID, info and info.itemID, dd.name, nil
-            if info and info.iconAtlas then slot.icon:SetAtlas(info.iconAtlas); slot.icon:Show()
-            elseif info and info.iconTexture then slot.icon:SetTexture(info.iconTexture); slot.icon:Show()
-            else slot.icon:Hide() end
-            BorderColor(slot, COL.border)
-            slot.owned:SetShown(dd.owned and dd.owned > 0 or false)
-            slot:Show()
-        else
-            slot:Hide()
-        end
-    end
+    d.people:Hide()
+    d.decor:Hide()
+    d.read:SetText("")
+
+    -- Where it comes from: what we learned at the vendor, else the catalog.
     local lines = {}
     for _, src in ipairs(dd.sources) do lines[#lines + 1] = SourceLine(src) end
     if #lines == 0 and dd.catalog then
-        for _, l in ipairs(dd.catalog.lines) do lines[#lines + 1] = (l.label and (l.label .. ": ") or "") .. (l.value or "") end
+        for _, l in ipairs(dd.catalog.lines) do
+            lines[#lines + 1] = (l.label and (l.label .. ": ") or "") .. Hood.Decor.NameCurrencies(l.value or "")
+        end
     end
-    d.sourceText:SetText(table.concat(lines, "\n"))
-    d.sourceText:Show()
-    d.decor:Show()
-    d.read:SetText("")
+    p.srcText:SetText(#lines > 0 and table.concat(lines, "\n") or "Not known yet")
+    -- Running it now.
+    if #dd.where > 0 then
+        local run = {}
+        for i, w in ipairs(dd.where) do
+            if #dd.where > 4 and i == 4 then
+                run[#run + 1] = string.format("|cffb5d1c9+%d more|r", #dd.where - 3)
+                break
+            end
+            run[#run + 1] = (w.who or "?") .. (w.hoodName and ("  |cffb5d1c9" .. w.hoodName .. "|r") or "")
+        end
+        p.runText:SetText(table.concat(run, "\n"))
+        p.runHead:Show()
+        p.runText:Show()
+    else
+        p.runHead:Hide()
+        p.runText:Hide()
+    end
+    -- The decor, big, with the wishlist under it.
+    local _, info = Hood.Decor.Owned(dd.decorID)
+    ShowDecorIcon(p.icon, dd.decorID, info, dd.name, dd.owned)
+    local wc = dd.wish and COL.accent or COL.text
+    p.wish.text:SetText(dd.wish and "On your wishlist" or "Add to wishlist")
+    p.wish.text:SetTextColor(wc[1], wc[2], wc[3])
+    BorderColor(p.wish, dd.wish and COL.accent or COL.border)
+    p:Show()
     -- Visit the first neighbourhood running it.
     SetVisit(first and { guid = first.guid, keys = { first.key }, public = first.public } or nil)
 end
 
 local function DrawDetail(entry)
     local d = frame.detail
-    d.sourceText:Hide()
     d.bar:Show()
     if not entry then
         d:Hide()
@@ -971,6 +987,32 @@ local function NewRow(i)
     return row
 end
 
+local function IconSlot(parent, size)
+    local slot = CreateFrame("Frame", nil, parent)
+    slot:SetSize(size, size)
+    slot:EnableMouse(true)
+    Fill(slot, COL.list, "BACKGROUND", nil, 0.6):SetAllPoints()
+    Border(slot, COL.border)
+    slot.icon = slot:CreateTexture(nil, "ARTWORK")
+    local pad = size > 80 and 8 or 3
+    slot.icon:SetPoint("TOPLEFT", pad, -pad)
+    slot.icon:SetPoint("BOTTOMRIGHT", -pad, pad)
+    slot.owned = slot:CreateTexture(nil, "OVERLAY")
+    slot.owned:SetTexture(T.textures.check)
+    local tick = size > 80 and 24 or 16
+    slot.owned:SetSize(tick, tick)
+    slot.owned:SetPoint("BOTTOMRIGHT", -2, 2)
+    slot.owned:SetVertexColor(COL.accent[1], COL.accent[2], COL.accent[3])
+    slot:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if self.itemID then GameTooltip:SetItemByID(self.itemID) else GameTooltip:SetText(self.title or "Decor") end
+        if self.need then GameTooltip:AddLine("Endeavour reward at " .. self.need, 1, 0.82, 0) end
+        GameTooltip:Show()
+    end)
+    slot:SetScript("OnLeave", GameTooltip_Hide)
+    return slot
+end
+
 local function BuildDetail()
     local d = CreateFrame("Frame", nil, frame)
     d:SetPoint("TOPLEFT", LEFT_W, -272)
@@ -978,10 +1020,14 @@ local function BuildDetail()
     frame.detail = d
     local X = LEFT_W + 28   -- 412
 
+    -- The name wraps when long (FitName); the lines below hang off it, so a
+    -- two-line name moves them down instead of running into them.
     d.name = Text(d, "heading", 34)
-    At(d.name, X, 292, 450, 40)
+    d.name:SetJustifyV("TOP")
+    At(d.name, X, 292, NAME_W, 40)
     d.endeavour = Text(d, "bold", 19)
-    At(d.endeavour, X, 334, 450, 26)
+    d.endeavour:SetPoint("TOPLEFT", d.name, "BOTTOMLEFT", 0, -2)
+    d.endeavour:SetSize(NAME_W, 26)
     local eHit = CreateFrame("Frame", nil, d)
     eHit:SetAllPoints(d.endeavour)
     eHit:EnableMouse(true)
@@ -995,79 +1041,100 @@ local function BuildDetail()
     d.progress = CreateFrame("Frame", nil, d)
     d.progress:SetAllPoints()
     d.pct = Text(d.progress, "bold", 17)
-    At(d.pct, X, 376, nil, 24)
+    d.pct:SetPoint("TOPLEFT", d.endeavour, "BOTTOMLEFT", 0, -16)
+    d.pct:SetHeight(24)
     d.pctLabel = Text(d.progress, "body", 17)
     d.pctLabel:SetPoint("LEFT", d.pct, "RIGHT", 0, 0)
     d.left = Text(d.progress, "body", 17, COL.text, "RIGHT")
-    d.left:SetPoint("TOPRIGHT", frame, "TOPLEFT", 972, -376)
+    d.left:SetPoint("TOP", d.pct, "TOP")
+    d.left:SetPoint("RIGHT", frame, "LEFT", 972, 0)
     d.left:SetSize(250, 24)
     d.bar = Fill(d.progress, COL.list, "ARTWORK")
-    At(d.bar, X, 406, 560, 14)
+    d.bar:SetPoint("TOPLEFT", d.pct, "BOTTOMLEFT", 0, -6)
+    d.bar:SetSize(560, 14)
     d.barFill = Fill(d.progress, COL.accent, "ARTWORK", 1)
     d.barFill:SetHeight(14)
     d.barFill:SetPoint("TOPLEFT", d.bar, "TOPLEFT")
+
+    -- The two columns start under the bar.
+    local colL = CreateFrame("Frame", nil, d)
+    colL:SetSize(1, 1)
+    colL:SetPoint("TOPLEFT", d.bar, "BOTTOMLEFT", 0, -22)
+    local colR = CreateFrame("Frame", nil, d)
+    colR:SetSize(1, 1)
+    colR:SetPoint("TOPLEFT", colL, "TOPLEFT", 300, 0)
 
     -- People.
     d.people = CreateFrame("Frame", nil, d)
     d.people:SetAllPoints()
     d.peopleHead = Text(d.people, "body", 16, COL.mutedOn)
-    At(d.peopleHead, X, 442, 260, 22)
+    d.peopleHead:SetPoint("TOPLEFT", colL)
+    d.peopleHead:SetSize(260, 22)
     d.names = {}
     for i = 1, MAX_NAMES do
         local fs = Text(d.people, "body", 18)
-        At(fs, X, 442 + 26 + (i - 1) * 25, 280, 24)
+        fs:SetPoint("TOPLEFT", colL, "TOPLEFT", 0, -26 - (i - 1) * 25)
+        fs:SetSize(280, 24)
         d.names[i] = fs
     end
 
-    -- Decor rewards (or, on the Decor tab, the decor and its sources).
+    -- Decor rewards.
     d.decor = CreateFrame("Frame", nil, d)
     d.decor:SetAllPoints()
     d.decorHead = Text(d.decor, "body", 16, COL.mutedOn)
-    At(d.decorHead, 712, 442, 260, 22)
+    d.decorHead:SetPoint("TOPLEFT", colR)
+    d.decorHead:SetSize(260, 22)
     d.icons = {}
     for i = 1, MAX_ICONS do
-        local slot = CreateFrame("Frame", nil, d.decor)
-        slot:SetSize(58, 58)
-        slot:EnableMouse(true)
+        local slot = IconSlot(d.decor, 58)
         local col, line = (i - 1) % 4, math.floor((i - 1) / 4)
-        At(slot, 712 + col * 66, 470 + line * 66)
-        Fill(slot, COL.list, "BACKGROUND", nil, 0.6):SetAllPoints()
-        Border(slot, COL.dashed)
-        slot.icon = slot:CreateTexture(nil, "ARTWORK")
-        slot.icon:SetPoint("TOPLEFT", 3, -3)
-        slot.icon:SetPoint("BOTTOMRIGHT", -3, 3)
-        slot.owned = slot:CreateTexture(nil, "OVERLAY")
-        slot.owned:SetTexture(T.textures.check)
-        slot.owned:SetSize(16, 16)
-        slot.owned:SetPoint("BOTTOMRIGHT", -2, 2)
-        slot.owned:SetVertexColor(COL.accent[1], COL.accent[2], COL.accent[3])
-        slot:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            if self.itemID then GameTooltip:SetItemByID(self.itemID) else GameTooltip:SetText(self.title or "Decor") end
-            if self.need then GameTooltip:AddLine("Endeavour reward at " .. self.need, 1, 0.82, 0) end
-            GameTooltip:Show()
-        end)
-        slot:SetScript("OnLeave", GameTooltip_Hide)
+        slot:SetPoint("TOPLEFT", colR, "TOPLEFT", col * 66, -28 - line * 66)
         slot:Hide()
         d.icons[i] = slot
     end
-    d.sourceText = Text(d.decor, "body", 15, COL.mutedOn)
-    d.sourceText:SetWordWrap(true)
-    d.sourceText:SetJustifyV("TOP")
-    d.sourceText:SetPoint("TOPLEFT", d.icons[1], "TOPRIGHT", 12, 0)
-    d.sourceText:SetSize(190, 140)
 
-    d.read = Text(d, "body", 15, COL.mutedOn)
-    At(d.read, X, 622, 300, 18)
-
-    -- Wishlist (Decor tab), left of Visit.
-    d.wish = DarkButton(d, "Wishlist", 98, 44)
-    d.wish:SetPoint("TOPRIGHT", frame, "TOPLEFT", 972 - 98 - 8, -294)
-    d.wish:SetScript("OnClick", function()
+    -- The Decor tab's own pane: sources and who runs it on the left, the
+    -- decor big on the right with the wishlist button under it.
+    local p = CreateFrame("Frame", nil, d)
+    p:SetAllPoints()
+    d.dpane = p
+    p.srcHead = Text(p, "body", 16, COL.mutedOn)
+    p.srcHead:SetPoint("TOPLEFT", colL)
+    p.srcHead:SetSize(270, 22)
+    p.srcHead:SetText("Where it comes from")
+    p.srcText = Text(p, "body", 16, COL.text)
+    p.srcText:SetWordWrap(true)
+    p.srcText:SetMaxLines(7)
+    p.srcText:SetJustifyV("TOP")
+    p.srcText:SetSpacing(3)
+    p.srcText:SetPoint("TOPLEFT", p.srcHead, "BOTTOMLEFT", 0, -6)
+    p.srcText:SetWidth(280)
+    p.runHead = Text(p, "body", 16, COL.mutedOn)
+    p.runHead:SetPoint("TOPLEFT", p.srcText, "BOTTOMLEFT", 0, -16)
+    p.runHead:SetSize(270, 22)
+    p.runHead:SetText("Running it now")
+    p.runText = Text(p, "body", 16, COL.text)
+    p.runText:SetWordWrap(false)
+    p.runText:SetMaxLines(4)
+    p.runText:SetJustifyV("TOP")
+    p.runText:SetSpacing(4)
+    p.runText:SetPoint("TOPLEFT", p.runHead, "BOTTOMLEFT", 0, -4)
+    p.runText:SetWidth(280)
+    p.icon = IconSlot(p, 150)
+    p.icon:SetPoint("TOPLEFT", colR, "TOPLEFT", 50, 4)
+    p.wish = DarkButton(p, nil, 150, 34)
+    p.wish:SetPoint("TOPLEFT", p.icon, "BOTTOMLEFT", 0, -10)
+    Border(p.wish, COL.border)
+    p.wish.text = Text(p.wish, "bold", 15, COL.text, "CENTER")
+    p.wish.text:SetPoint("CENTER")
+    p.wish:SetScript("OnClick", function()
         local entry = SelectedEntry()
         if entry and entry.decorID then Hood.Decor.ToggleWish(entry.decorID) end
     end)
-    d.wish:Hide()
+    p:Hide()
+
+    d.read = Text(d, "body", 15, COL.mutedOn)
+    At(d.read, X, 622, 300, 18)
 end
 
 local function BuildVisit()
