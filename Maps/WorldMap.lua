@@ -542,3 +542,86 @@ ev:SetScript("OnEvent", function(_, event, arg)
     if event == "ADDON_LOADED" and arg ~= "Blizzard_WorldMap" then return end
     BH:ApplyWorldMap()
 end)
+
+-- ============================================================================
+-- /sq maptaint -- has an addon tainted Blizzard's world map?
+-- ============================================================================
+-- Added for an ADDON_ACTION_BLOCKED blamed on us (2026-12-08, Forever): the
+-- world map opened in combat and Blizzard's own quest pins hit the protected
+-- SetPassThroughButtons. Blizzard runs each data provider through
+-- secureexecuterange, so the quest provider fails only if it READ something an
+-- addon wrote. issecurevariable(table, key) names who wrote each field, which
+-- is the only reliable way to find it (see /sq cdmtaint for the precedent).
+-- Run it after the error has happened, in the same session.
+function BH:PrintMapTaint()
+    print("|cFF00FF00Squizzumables world map taint check|r")
+    print("  (field <- addon that wrote it; only insecure fields are listed)")
+    local found = 0
+    local function Probe(label, tbl)
+        if type(tbl) ~= "table" then return end
+        local bad = {}
+        for key in pairs(tbl) do
+            local ok, isSecure, who = pcall(issecurevariable, tbl, key)
+            if ok and isSecure == false then
+                bad[#bad + 1] = tostring(key) .. "<-" .. tostring(who or "?")
+            end
+        end
+        if #bad > 0 then
+            found = found + #bad
+            table.sort(bad)
+            print(("  %s: |cFFFF5555%s|r"):format(label, table.concat(bad, " ")))
+        end
+    end
+    local map = Map()
+    if not map then print("  world map not loaded yet: open it once, then run this again") return end
+    Probe("WorldMapFrame", map)
+    Probe("ScrollContainer", map.ScrollContainer)
+    Probe("Canvas", map.ScrollContainer and map.ScrollContainer.Child)
+    Probe("dataProviders", map.dataProviders)
+    for dp in pairs(map.dataProviders or {}) do
+        local name = "?"
+        for k, v in pairs(_G) do
+            if v == dp and type(k) == "string" then name = k break end
+        end
+        if name == "?" and type(dp) == "table" and dp.GetPinTemplate then
+            local ok, t = pcall(dp.GetPinTemplate, dp); if ok and t then name = t end
+        end
+        Probe("provider " .. name, dp)
+    end
+    Probe("pinPools", map.pinPools)
+    for template, pool in pairs(map.pinPools or {}) do
+        Probe("pool " .. tostring(template), pool)
+        if type(pool) == "table" then
+            Probe("pool " .. tostring(template) .. " active", pool.activeObjects)
+        end
+    end
+    Probe("pinFrameLevelsManager", map.pinFrameLevelsManager)
+    Probe("UIPanelWindows.WorldMapFrame", _G.UIPanelWindows and _G.UIPanelWindows.WorldMapFrame)
+    Probe("QuestMapFrame", _G.QuestMapFrame)
+    for pin in map:EnumeratePinsByTemplate("QuestPinTemplate") do
+        Probe("a quest pin", pin)
+        break
+    end
+    -- New pins copy their functions from these mixins when created, so a
+    -- function replaced here taints every pin made afterwards, which a probe
+    -- of the live pins cannot see before one exists.
+    for _, name in ipairs({ "MapCanvasMixin", "WorldMapMixin", "QuestLogOwnerMixin",
+        "MapCanvasDataProviderMixin", "MapCanvasPinMixin", "QuestDataProviderMixin",
+        "QuestPinMixin", "POIButtonMixin", "POIButtonUtil", "QuestPOIButtonMixin",
+        "MapCanvasScrollControllerMixin", "MapCanvasPinFrameLevelsManagerMixin" }) do
+        Probe(name, _G[name])
+    end
+    -- Global functions on the path from the key press to the pins.
+    local globals = {}
+    for _, name in ipairs({ "ToggleWorldMap", "ShowUIPanel", "HideUIPanel", "UpdateUIPanelPositions",
+        "CloseChildWindows", "GetUIPanelWindowInfo", "QuestMapFrame_UpdateAll", "QuestMapFrame_ShowQuestDetails",
+        "CreateFramePool", "CreateFromMixins", "Mixin", "secureexecuterange", "securecall" }) do
+        local ok, isSecure, who = pcall(issecurevariable, name)
+        if ok and isSecure == false then globals[#globals + 1] = name .. "<-" .. tostring(who or "?") end
+    end
+    if #globals > 0 then
+        found = found + #globals
+        print("  globals: |cFFFF5555" .. table.concat(globals, " ") .. "|r")
+    end
+    print(found == 0 and "  |cFF55FF55nothing insecure found|r" or ("  %d insecure field(s)"):format(found))
+end

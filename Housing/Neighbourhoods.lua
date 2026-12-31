@@ -534,10 +534,13 @@ function Hood.VisitButton()
     b:SetSize(220, 28)
     b:SetPoint("TOP", UIParent, "TOP", 0, -120)
     b:SetFrameStrata("DIALOG")
+    -- A secure MOUSE press runs its action on the RELEASE (SecureActionButton_OnClick:
+    -- isSecureMousePress skips ActionButtonUseKeyDown). Hiding on the down half
+    -- swallowed the release, so nothing ran: hide only after the up has fired.
     b:RegisterForClicks("AnyUp", "AnyDown")
     b:SetAttribute("type", "visithouse")
-    b:HookScript("OnClick", function(self)
-        if not InCombatLockdown() then self:Hide() end
+    b:HookScript("OnClick", function(self, _, down)
+        if not down and not InCombatLockdown() then self:Hide() end
     end)
     local close = CreateFrame("Button", nil, b, "UIPanelCloseButton")
     close:SetPoint("LEFT", b, "RIGHT", 0, 0)
