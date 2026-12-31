@@ -21,6 +21,10 @@ local ApplySQBackdrop = ns.ApplySQBackdrop
 
 -- Highlights per version, newest first. Keyed by the .toc Version string.
 local RELEASE_NOTES = {
+    ["2.22"] = {
+        "Minimap Buttons: new Bag Button option folds the bar into one bag button. Click it to open or close the bar.",
+        "New companion addon, SquizzHood: neighbourhood endeavours for your friends, guild and public neighbourhoods. /sq hood opens it when installed.",
+    },
     ["2.21"] = {
         "Ice Barrier and Soulstone icons dim in combat once the buff is up, even when you cast it mid-fight. Thanks to Xeptor for the report!",
         "New Show Cooldown option on both: a countdown on the icon, so you can see when a click will work.",
