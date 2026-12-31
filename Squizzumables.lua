@@ -3756,6 +3756,8 @@ SlashCmdList['SQUIZZUMABLES'] = function(msg)
         else
             print(addonName .. ": Target distance module not loaded.")
         end
+    elseif msg == "maptaint" then
+        if BH.PrintMapTaint then BH:PrintMapTaint() end
     elseif msg == "cdmtaint" then
         if BH.cdm and BH.cdm.PrintTaintDiagnostics then
             BH.cdm:PrintTaintDiagnostics()
