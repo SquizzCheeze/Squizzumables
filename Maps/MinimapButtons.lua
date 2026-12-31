@@ -69,6 +69,9 @@ MB.SETTINGS = ns.Settings.Describe({
             { key = "mbVertical", type = "check", default = false, label = "Run Down Instead of Across" },
             { key = "mbBackdrop", type = "check", default = true, label = "Bar Background" },
             { key = "mbMouseOver", type = "check", default = false, label = "Show Only on Mouseover" },
+            { key = "mbBag", type = "check", default = false, label = "Bag Button",
+              tip = "Folds the bar into one bag button at its start. Click the bag to open or close the bar. "
+                .. "Edit Mode always shows it open, so it can be placed." },
             { type = "header", label = "LEAVE ON THE MINIMAP" },
             { key = "mbIgnore", type = "editbox", default = "", label = "Buttons to Leave Alone",
               tip = "Part of a button's name, commas between several (for example: Questie, TomTom). "
@@ -362,12 +365,70 @@ local function SortName(btn)
     return (n:gsub("^LibDBIcon10_", "")):lower()
 end
 
+-- ============================================================================
+-- Bag button (mbBag): the bar folds into one button at its start
+-- ============================================================================
+-- Closed, the gathered buttons are parented to a hidden holder, which hides
+-- them without touching their own shown flag (their addons' show/hide, and
+-- the IsShown() test below, keep working). The bag is the first slot, so the
+-- bar keeps its saved position and its mover. Starts closed each session.
+
+local bag, holder
+MB.bagOpen = false
+
+local function BagTooltip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText("Minimap Buttons")
+    local n = 0
+    for _, btn in ipairs(buttons) do if btn:IsShown() then n = n + 1 end end
+    GameTooltip:AddLine(string.format("%d button%s. Click to %s.", n, n == 1 and "" or "s",
+        MB.bagOpen and "close" or "open"), 1, 1, 1)
+    GameTooltip:Show()
+end
+
+local function BuildBag()
+    if bag then return end
+    holder = CreateFrame("Frame", nil, bar)
+    holder:Hide()
+    bag = CreateFrame("Button", "SquizzumablesMinimapButtonBag", bar, "BackdropTemplate")
+    local SK = ns.Skins
+    bag:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8",
+                      edgeSize = (SK and SK.Pixel) and SK.Pixel(bar) or 1 })
+    local icon = bag:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", 1, -1)
+    icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_08")
+    icon:SetTexCoord(CROP[1], CROP[2], CROP[3], CROP[4])
+    local hl = bag:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(icon)
+    hl:SetColorTexture(1, 1, 1, 0.2)
+    local function Paint()
+        if not SK then return end
+        bag:SetBackdropColor(SK.ButtonRGBA())
+        if bag.over or MB.bagOpen then bag:SetBackdropBorderColor(SK.AccentRGB()) else bag:SetBackdropBorderColor(SK.BorderRGB()) end
+    end
+    bag.Paint = Paint
+    bag:SetScript("OnClick", function(self)
+        MB.bagOpen = not MB.bagOpen
+        MB.Layout()
+        BagTooltip(self)
+    end)
+    bag:SetScript("OnEnter", function(self) self.over = true; Paint(); BagTooltip(self) end)
+    bag:SetScript("OnLeave", function(self) self.over = nil; Paint(); GameTooltip:Hide() end)
+end
+
+local laying = false
 function MB.Layout()
-    if not bar or not Active() then return end
+    if not bar or not Active() or laying then return end
+    laying = true
     local s = Settings()
     local size, gap = s.mbSize or 28, s.mbSpacing or 2
     local perRow = math.max(1, s.mbPerRow or 6)
     local pad = s.mbBackdrop ~= false and 3 or 0
+    local bagMode = s.mbBag and true or false
+    local open = (not bagMode) or MB.bagOpen or BH.unlockMode
+    if bagMode then BuildBag() end
+    if bag then bag:SetShown(bagMode) end
 
     local shown = {}
     for _, btn in ipairs(buttons) do
@@ -375,32 +436,53 @@ function MB.Layout()
         if on then shown[#shown + 1] = btn end
         local tile = tiles[btn]
         if tile then
-            tile:SetShown(on)
+            tile:SetShown(on and open)
             tile:SetFrameLevel(bar:GetFrameLevel() + 1)
             PaintTile(btn)
         end
     end
     table.sort(shown, function(a, b) return SortName(a) < SortName(b) end)
 
-    for i, btn in ipairs(shown) do
-        local m = taken[btn]
-        m.SetParent(btn, bar)
-        btn:SetFrameStrata(bar:GetFrameStrata())
-        btn:SetFrameLevel(bar:GetFrameLevel() + 3)
-        btn:SetSize(size, size)
+    -- What takes a slot: the bag first, then the buttons while open.
+    local placed = {}
+    if bagMode then placed[1] = bag end
+    for _, btn in ipairs(shown) do
+        if open then
+            placed[#placed + 1] = btn
+        else
+            taken[btn].SetParent(btn, holder)
+        end
+    end
+
+    for i, f in ipairs(placed) do
         local slot, line = (i - 1) % perRow, math.floor((i - 1) / perRow)
         local x, y
         if s.mbVertical then x, y = line, slot else x, y = slot, line end
-        m.ClearAllPoints(btn)
-        m.SetPoint(btn, "TOPLEFT", bar, "TOPLEFT", pad + x * (size + gap), -(pad + y * (size + gap)))
+        local px, py = pad + x * (size + gap), -(pad + y * (size + gap))
+        if f == bag then
+            bag:SetFrameLevel(bar:GetFrameLevel() + 3)
+            bag:SetSize(size, size)
+            bag:ClearAllPoints()
+            bag:SetPoint("TOPLEFT", bar, "TOPLEFT", px, py)
+            bag.Paint()
+        else
+            local m = taken[f]
+            m.SetParent(f, bar)
+            f:SetFrameStrata(bar:GetFrameStrata())
+            f:SetFrameLevel(bar:GetFrameLevel() + 3)
+            f:SetSize(size, size)
+            m.ClearAllPoints(f)
+            m.SetPoint(f, "TOPLEFT", bar, "TOPLEFT", px, py)
+        end
     end
 
-    local n = #shown
+    local n = #placed
     local across = math.min(perRow, math.max(n, 1))
     local down = math.max(1, math.ceil(n / perRow))
     if s.mbVertical then across, down = down, across end
     bar:SetSize(pad * 2 + across * size + (across - 1) * gap, pad * 2 + down * size + (down - 1) * gap)
-    bar:SetShown(n > 0 or BH.unlockMode)
+    bar:SetShown(#shown > 0 or BH.unlockMode)
+    laying = false
 end
 
 -- ============================================================================
