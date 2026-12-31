@@ -7,8 +7,8 @@
 --     know where to go ("who can get me this").
 --   * Vendors are LEARNED, not typed in: opening a merchant inside a
 --     neighbourhood records its decor stock and links it to the endeavour that
---     neighbourhood is running. A vendor seen during three or more different
---     endeavours is probably always there, and is shown that way.
+--     neighbourhood is running. Generic vendors are always there: see
+--     Decor.IsPermanent for how they are told apart (the player can correct it).
 --   * A wishlist (account-wide): when a scan finds a neighbourhood running an
 --     endeavour that gives a wished-for decor, one chat line per decor says
 --     where, with a sound. Each (decor, neighbourhood, endeavour cycle) is
@@ -31,7 +31,7 @@ Hood.Decor = Decor
 local PREFIX = "|cff33cc99Squizzumables:|r "
 local function Say(fmt, ...) print(PREFIX .. string.format(fmt, ...)) end
 
-local PERMANENT_AFTER = 3     -- different endeavours a vendor was seen during
+local PERMANENT_AFTER = 2     -- different endeavours a vendor was seen during
 local ALERT_KEEP = 30 * 86400
 
 local function D()
@@ -98,9 +98,20 @@ local function CostText(i)
     return table.concat(parts, " ")
 end
 
-local function Link(db, v, initiativeID, title)
-    v.initiatives[initiativeID] = true
-    if title then db.initiatives[initiativeID] = title end
+-- Title + description per endeavour, lower-cased: what IsPermanent searches
+-- for the vendor's name.
+local function NoteInitiative(db, e)
+    if not (e and e.initiativeID) then return end
+    if e.title then db.initiatives[e.initiativeID] = e.title end
+    db.initiativeText = db.initiativeText or {}
+    if e.title or e.description then
+        db.initiativeText[e.initiativeID] = ((e.title or "") .. " " .. (e.description or "")):lower()
+    end
+end
+
+local function Link(db, v, e)
+    v.initiatives[e.initiativeID] = true
+    NoteInitiative(db, e)
 end
 
 local function LearnVendor()
@@ -128,7 +139,7 @@ local function LearnVendor()
     for itemID, it in pairs(items) do v.items[itemID] = it end
     local e = db.endeavours[here]
     if e and not e.empty and e.initiativeID and (not e.endsAt or e.endsAt > time()) then
-        Link(db, v, e.initiativeID, e.title)
+        Link(db, v, e)
     else
         -- Not read (or stale): read it, and link when the answer is stored.
         v.pendingHood = here
@@ -139,10 +150,51 @@ local function LearnVendor()
     Hood.Changed()
 end
 
+-- Is this vendor always there, rather than visiting for one endeavour?
+--   1. the player said so (right-click on a decor row): v.always true/false;
+--   2. seen during PERMANENT_AFTER or more different endeavours: always;
+--   3. an endeavour's own vendor is NAMED in its description ("Griftah and his
+--      traveling troupe of traders..."), so a vendor whose name appears in none
+--      of the endeavours it was seen during is a generic one: always.
+--      (User report 2026-12-31: generic vendors read "only during Friend of
+--      the Grummies" after one sighting.)
+-- Unknown (no endeavour linked yet) counts as not always.
+local function NameWords(name)
+    local words = {}
+    for w in tostring(name or ""):lower():gmatch("[%a']+") do
+        if #w >= 4 then words[#words + 1] = w end
+    end
+    return words
+end
+
 function Decor.IsPermanent(v)
-    local n = 0
-    for _ in pairs(v.initiatives or {}) do n = n + 1 end
-    return n >= PERMANENT_AFTER
+    if v.always ~= nil then return v.always end
+    local n, mentioned, known = 0, false, false
+    local db = D()
+    local texts = db and db.initiativeText or {}
+    local words = NameWords(v.name)
+    for id in pairs(v.initiatives or {}) do
+        n = n + 1
+        local text = texts[id]
+        if text then
+            known = true
+            for _, w in ipairs(words) do
+                if text:find(w, 1, true) then mentioned = true end
+            end
+        end
+    end
+    if n >= PERMANENT_AFTER then return true end
+    if known and #words > 0 and not mentioned then return true end
+    return false
+end
+
+-- The player's own answer, from the Decor tab's right-click menu (nil = guess).
+function Decor.SetVendorAlways(npcID, value)
+    local db = D()
+    local v = db and db.vendors[npcID]
+    if not v then return end
+    v.always = value
+    Hood.Changed()
 end
 
 -- ============================================================================
@@ -197,7 +249,7 @@ function Decor.List()
     end
     for _, e in pairs(db.endeavours) do
         if not e.empty and e.initiativeID then
-            db.initiatives[e.initiativeID] = e.title or db.initiatives[e.initiativeID]
+            NoteInitiative(db, e)
             for _, r in ipairs(e.rewards or {}) do
                 if r.decorID then
                     local d = Get(r.decorID, r.title)
@@ -224,7 +276,9 @@ function Decor.List()
                         cost = it.cost, always = always, initiatives = v.initiatives }
                 end
                 if always then d.always = true end
-                for id in pairs(v.initiatives or {}) do d.initiatives[id] = true end
+                if not always then
+                    for id in pairs(v.initiatives or {}) do d.initiatives[id] = true end
+                end
             end
         end
     end
@@ -302,7 +356,7 @@ local function Gives(db, e, decorID)
         if r.decorID == decorID then return "reward" end
     end
     for _, v in pairs(db.vendors) do
-        if v.initiatives and v.initiatives[e.initiativeID] then
+        if v.initiatives and v.initiatives[e.initiativeID] and not Decor.IsPermanent(v) then
             for _, it in pairs(v.items or {}) do
                 if it.decorID == decorID then return "vendor", v end
             end
@@ -342,12 +396,12 @@ end
 Hood.OnStored(function(guid, e)
     local db = D()
     if not (db and e) or e.empty or not e.initiativeID then return end
-    if e.title then db.initiatives[e.initiativeID] = e.title end
+    NoteInitiative(db, e)
     -- Link vendors that were waiting for this neighbourhood's endeavour.
     for _, v in pairs(db.vendors) do
         if v.pendingHood == guid then
             v.pendingHood = nil
-            Link(db, v, e.initiativeID, e.title)
+            Link(db, v, e)
         end
     end
     if e.endsAt and e.endsAt <= time() then return end

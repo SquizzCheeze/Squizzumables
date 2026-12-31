@@ -368,6 +368,24 @@ local function DecorMenu(row)
         root:CreateButton(d.wish and "Remove From Wishlist" or "Add To Wishlist", function()
             Hood.Decor.ToggleWish(d.decorID)
         end)
+        -- Correct the always-there guess, per vendor (Decor.IsPermanent).
+        local db = Hood.DB()
+        for _, s in ipairs(d.sources) do
+            local v = s.kind == "vendor" and db and db.vendors and db.vendors[s.npcID]
+            if v then
+                local name = v.name or "Vendor"
+                root:CreateDivider()
+                root:CreateTitle(name .. (s.always and " (always there)" or " (endeavour only)"))
+                if s.always then
+                    root:CreateButton("Only During Its Endeavour", function() Hood.Decor.SetVendorAlways(s.npcID, false) end)
+                else
+                    root:CreateButton("Always There", function() Hood.Decor.SetVendorAlways(s.npcID, true) end)
+                end
+                if v.always ~= nil then
+                    root:CreateButton("Let Squizzumables Guess", function() Hood.Decor.SetVendorAlways(s.npcID, nil) end)
+                end
+            end
+        end
     end)
 end
 
