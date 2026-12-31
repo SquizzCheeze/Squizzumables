@@ -37,6 +37,7 @@ local TABS = {
     { key = "guild",   label = "Guild",   kind = "guild", scan = "guild" },
     { key = "public",  label = "Public",  kind = nil,     scan = "public" },
     { key = "mine",    label = "Mine",    kind = "me",    scan = "mine" },
+    { key = "decor",   label = "Decor",   kind = nil,     scan = "all" },   -- Housing/Decor.lua
 }
 local SORTS = {
     { key = "name",     label = "Name" },
@@ -44,6 +45,21 @@ local SORTS = {
     { key = "ends",     label = "Ending soonest" },
     { key = "checked",  label = "Last read" },
 }
+local DECOR_SORTS = {
+    { key = "name",    label = "Name" },
+    { key = "missing", label = "Not owned first" },
+    { key = "places",  label = "Most places" },
+}
+-- The two filter checkboxes mean different things on the Decor tab.
+local FILTERS = {
+    people = { { flag = "onlyActive", label = "Active endeavours only" }, { flag = "onlyDecor", label = "Decor rewards only" } },
+    decor  = { { flag = "decorAvail", label = "Available now only" },    { flag = "decorWish", label = "Wishlist only" } },
+}
+local HEADINGS = {
+    people = { who = "Who", hood = "Neighbourhood", title = "Endeavour", bar = "Progress", left = "Time left", checked = "Read" },
+    decor  = { who = "Decor", hood = "Owned", title = "Source", bar = "", left = "Places now", checked = "Wish" },
+}
+local function IsDecorTab(u) return u.tab == "decor" end
 
 local frame
 local rows = {}
@@ -120,11 +136,55 @@ local SORTERS = {
     end,
 }
 
+local DECOR_SORTERS = {
+    name = function(a, b) return (a.name or "") < (b.name or "") end,
+    missing = function(a, b)
+        local oa, ob = (a.owned or 0) > 0 and 1 or 0, (b.owned or 0) > 0 and 1 or 0
+        if oa ~= ob then return oa < ob end
+        return (a.name or "") < (b.name or "")
+    end,
+    places = function(a, b)
+        if #a.where ~= #b.where then return #a.where > #b.where end
+        return (a.name or "") < (b.name or "")
+    end,
+}
+
+local function DecorMatches(d, needle)
+    if needle == "" then return true end
+    local function has(s) return type(s) == "string" and s:lower():find(needle, 1, true) end
+    if has(d.name) then return true end
+    for _, s in ipairs(d.sources) do
+        if has(s.title) or has(s.vendor) then return true end
+        for id in pairs(s.initiatives or {}) do
+            if has(Hood.Decor.InitiativeTitle(id)) then return true end
+        end
+    end
+    for _, w in ipairs(d.where) do
+        if has(w.who) or has(w.hoodName) then return true end
+    end
+    return false
+end
+
+local function CollectDecor(u)
+    local needle = search:lower()
+    for _, d in ipairs(Hood.Decor.List()) do
+        if (not u.decorAvail or #d.where > 0 or d.always) and (not u.decorWish or d.wish)
+            and DecorMatches(d, needle) then
+            list[#list + 1] = d
+        end
+    end
+    table.sort(list, DECOR_SORTERS[u.decorSort or "name"] or DECOR_SORTERS.name)
+end
+
 local function Collect()
     wipe(list)
     local db = Hood.DB()
     if not db then return end
     local u = UI()
+    if IsDecorTab(u) then
+        if Hood.Decor then CollectDecor(u) end
+        return
+    end
     local tab
     for _, t in ipairs(TABS) do if t.key == u.tab then tab = t end end
     tab = tab or TABS[1]
@@ -250,8 +310,97 @@ local function RowTooltip(row)
     GameTooltip:Show()
 end
 
+-- Decor rows ------------------------------------------------------------------
+
+local function SourceLine(s)
+    if s.kind == "reward" then
+        return string.format("Reward: %s%s", s.title or "?", s.need and (" (at " .. s.need .. ")") or "")
+    end
+    local during = {}
+    for id in pairs(s.initiatives or {}) do during[#during + 1] = Hood.Decor.InitiativeTitle(id) end
+    table.sort(during)
+    local when = s.always and "seems to be always there"
+        or (#during > 0 and ("during " .. table.concat(during, ", ")) or "endeavour not known yet")
+    return string.format("Vendor: %s, %s%s", s.vendor or "?", when, (s.cost and s.cost ~= "") and (" - " .. s.cost) or "")
+end
+
+local function DecorTooltip(row)
+    local d = row.entry
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    GameTooltip:SetText(d.name or "?")
+    local owned, info = Hood.Decor.Owned(d.decorID)
+    if owned then
+        GameTooltip:AddDoubleLine("Owned", string.format("%d (%d stored, %d placed)", owned,
+            (info.totalNumStored or 0) + (info.remainingRedeemable or 0), info.totalNumPlaced or 0),
+            1, 1, 1, owned > 0 and 0.4 or 1, owned > 0 and 0.9 or 0.4, owned > 0 and 0.4 or 0.4)
+    end
+    if d.wish then GameTooltip:AddLine("On your wishlist", 1, 0.82, 0) end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Where it comes from", 1, 0.82, 0)
+    for _, s in ipairs(d.sources) do GameTooltip:AddLine(SourceLine(s), 0.9, 0.9, 0.9, true) end
+    local hasReward = false
+    for _, s in ipairs(d.sources) do if s.kind == "reward" then hasReward = true end end
+    if hasReward then
+        GameTooltip:AddLine("Endeavour rewards go to those who take part in that neighbourhood.", 0.6, 0.6, 0.6, true)
+    end
+    GameTooltip:AddLine(" ")
+    if #d.where == 0 then
+        GameTooltip:AddLine(d.always and "Its vendor seems to be in every neighbourhood." or "Nobody we know is running it right now.",
+            0.6, 0.6, 0.6, true)
+    else
+        GameTooltip:AddLine("Running now", 1, 0.82, 0)
+        for i, w in ipairs(d.where) do
+            if i > 10 then GameTooltip:AddLine(string.format("...and %d more", #d.where - 10), 0.6, 0.6, 0.6); break end
+            GameTooltip:AddDoubleLine(string.format("%s - %s", w.who or "?", w.hoodName or "?"),
+                w.pct and (w.pct .. "%") or "", 0.9, 0.9, 0.9, 0.7, 0.7, 0.7)
+        end
+        GameTooltip:AddLine("Visit goes to the first of these.", 0.6, 0.6, 0.6)
+    end
+    GameTooltip:AddLine("Left-click: list those neighbourhoods. Right-click: wishlist.", 0.5, 0.5, 0.5)
+    GameTooltip:Show()
+end
+
+local function DecorMenu(row)
+    local d = row.entry
+    if not (d and MenuUtil and MenuUtil.CreateContextMenu) then return end
+    MenuUtil.CreateContextMenu(row, function(_, root)
+        root:CreateTitle(d.name or "Decor")
+        root:CreateButton(d.wish and "Remove From Wishlist" or "Add To Wishlist", function()
+            Hood.Decor.ToggleWish(d.decorID)
+        end)
+    end)
+end
+
+local Draw   -- forward: DecorJump redraws
+
+-- Left-click on a decor row: switch to the tab with the most neighbourhoods
+-- running it, searching for its endeavour.
+local function DecorJump(d)
+    local title
+    for _, w in ipairs(d.where) do if w.title then title = w.title; break end end
+    if not title then
+        for _, s in ipairs(d.sources) do if s.title then title = s.title; break end end
+    end
+    if not title then return end
+    local counts = { bnet = 0, guild = 0, me = 0, public = 0 }
+    for _, w in ipairs(d.where) do
+        local k = w.kind or (w.public and "public")
+        if k then counts[k] = (counts[k] or 0) + 1 end
+    end
+    local best, bestTab = -1, "friends"
+    for kind, tab in pairs({ bnet = "friends", guild = "guild", me = "mine", public = "public" }) do
+        if counts[kind] > best then best, bestTab = counts[kind], tab end
+    end
+    UI().tab = bestTab
+    search = title:lower()
+    frame.searchBox:SetText(title)
+    offset = 0
+    Draw()
+end
+
 local function RowMenu(row)
     local entry = row.entry
+    if entry and entry.decorID then DecorMenu(row); return end
     if not (entry and MenuUtil and MenuUtil.CreateContextMenu) then return end
     MenuUtil.CreateContextMenu(row, function(_, root)
         root:CreateTitle(entry.hoodName or "Neighbourhood")
@@ -328,7 +477,36 @@ local function DrawRow(row, entry)
     end
     row.checked:SetText(e and e.checked and Hood.Ago(e.checked) or "")
     row.decor:SetShown(HasDecor(e))
+    row.star:Hide()
     SetVisit(row, entry)
+    row:Show()
+end
+
+local function DrawDecorRow(row, d)
+    row.entry = d
+    row.who:SetText(d.name or "?")
+    if d.owned == nil then
+        row.hood:SetText("|cff888888?|r")
+    elseif d.owned > 0 then
+        row.hood:SetText("|cff66dd66" .. d.owned .. "|r")
+    else
+        row.hood:SetText("|cffff6666none|r")
+    end
+    local s = d.sources[1]
+    local more = #d.sources > 1 and string.format(" |cff888888+%d|r", #d.sources - 1) or ""
+    if s and s.kind == "reward" then
+        row.title:SetText((s.title or "?") .. more)
+    elseif s then
+        row.title:SetText("|cff66ccff" .. (s.vendor or "Vendor") .. "|r" .. more)
+    else
+        row.title:SetText("")
+    end
+    row.bar:Hide()
+    row.left:SetText(#d.where > 0 and tostring(#d.where) or (d.always and "always" or "|cff888888-|r"))
+    row.checked:SetText("")
+    row.decor:Hide()
+    row.star:SetShown(d.wish)
+    SetVisit(row, d.where[1])
     row:Show()
 end
 
@@ -336,15 +514,32 @@ local function Pages()
     return math.max(0, #list - ROWS)
 end
 
-local function Draw()
+function Draw()
     if not (frame and frame:IsShown()) or InCombatLockdown() then return end
     Collect()
+    local u = UI()
+    local decorTab = IsDecorTab(u)
     offset = math.max(0, math.min(offset, Pages()))
     for i = 1, ROWS do
         local entry = list[offset + i]
-        if entry then DrawRow(rows[i], entry) else rows[i].entry = nil; rows[i]:Hide() end
+        if entry then
+            if decorTab then DrawDecorRow(rows[i], entry) else DrawRow(rows[i], entry) end
+        else
+            rows[i].entry = nil
+            rows[i]:Hide()
+        end
     end
-    local u = UI()
+    local mode = decorTab and "decor" or "people"
+    for key, fs in pairs(frame.heads) do fs:SetText(HEADINGS[mode][key] or "") end
+    local f = FILTERS[mode]
+    frame.onlyActive.text:SetText(f[1].label)
+    frame.onlyDecor.text:SetText(f[2].label)
+    frame.onlyActive:SetChecked(u[f[1].flag])
+    frame.onlyDecor:SetChecked(u[f[2].flag])
+    local sorts, current = decorTab and DECOR_SORTS or SORTS, decorTab and (u.decorSort or "name") or u.sort
+    for _, s in ipairs(sorts) do
+        if s.key == current then frame.sort:SetText("Sort: " .. s.label) end
+    end
     for _, tab in ipairs(frame.tabs) do
         local on = tab.key == u.tab
         if on then tab.text:SetTextColor(Accent()) else
@@ -352,16 +547,16 @@ local function Draw()
         end
         tab.line:SetShown(on)
     end
-    frame.onlyActive:SetChecked(u.onlyActive)
-    frame.onlyDecor:SetChecked(u.onlyDecor)
-    for _, s in ipairs(SORTS) do
-        if s.key == u.sort then frame.sort:SetText("Sort: " .. s.label) end
-    end
     if #list == 0 then
         local db = Hood.DB()
         local anyone = db and next(db.hoods)
-        frame.empty:SetText(Hood.Busy() and "Looking..." or anyone and "Nothing matches on this tab."
-            or "Nothing known yet. Press Scan All.")
+        local text = Hood.Busy() and "Looking..." or anyone and "Nothing matches on this tab."
+            or "Nothing known yet. Press Scan All."
+        if decorTab and anyone and not Hood.Busy() then
+            text = "No decor matches. Decor appears here from endeavour rewards, and from any\n"
+                .. "neighbourhood vendor you open (it remembers what they sell)."
+        end
+        frame.empty:SetText(text)
         frame.empty:Show()
     else
         frame.empty:Hide()
@@ -436,7 +631,7 @@ local function NewRow(i)
     row:SetHeight(ROW_H)
     row:SetPoint("TOPLEFT", 0, -(i - 1) * (ROW_H + 2))
     row:SetPoint("TOPRIGHT", 0, -(i - 1) * (ROW_H + 2))
-    row:RegisterForClicks("RightButtonUp")
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local bg = row:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.03 or 0.05)
@@ -460,6 +655,13 @@ local function NewRow(i)
     row.decor:SetSize(14, 14)
     row.decor:SetPoint("RIGHT", row, "LEFT", COLS.bar[1] - 2, 0)
     row.decor:SetAtlas("house-decor-budget-icon")   -- Blizzard's decor icon (house editor)
+
+    -- Wishlist star (Decor tab), in the "Wish" column.
+    row.star = row:CreateTexture(nil, "OVERLAY")
+    row.star:SetSize(16, 16)
+    row.star:SetPoint("LEFT", row, "LEFT", COLS.checked[1] + 6, 0)
+    row.star:SetAtlas("auctionhouse-icon-favorite")
+    row.star:Hide()
 
     local bar = CreateFrame("StatusBar", nil, row, "BackdropTemplate")
     bar:SetSize(COLS.bar[2], 14)
@@ -518,9 +720,17 @@ local function NewRow(i)
     v:HookScript("OnLeave", GameTooltip_Hide)
     row.visit = v
 
-    row:SetScript("OnEnter", RowTooltip)
+    row:SetScript("OnEnter", function(self)
+        if self.entry and self.entry.decorID then DecorTooltip(self) else RowTooltip(self) end
+    end)
     row:SetScript("OnLeave", GameTooltip_Hide)
-    row:SetScript("OnClick", function(self, mouse) if mouse == "RightButton" then RowMenu(self) end end)
+    row:SetScript("OnClick", function(self, mouse)
+        if mouse == "RightButton" then
+            RowMenu(self)
+        elseif self.entry and self.entry.decorID then
+            DecorJump(self.entry)
+        end
+    end)
     row:Hide()
     return row
 end
@@ -618,17 +828,31 @@ local function Build()
         offset = 0
         Draw()
     end)
-    frame.onlyActive = Check(frame, "Active endeavours only", function(v) UI().onlyActive = v; offset = 0; Draw() end)
+    frame.searchBox = box
+    -- Each checkbox writes whichever flag it means on the current tab (FILTERS).
+    local function Filter(n)
+        return function(v)
+            local u2 = UI()
+            u2[FILTERS[IsDecorTab(u2) and "decor" or "people"][n].flag] = v
+            offset = 0
+            Draw()
+        end
+    end
+    frame.onlyActive = Check(frame, "Active endeavours only", Filter(1))
     frame.onlyActive:SetPoint("LEFT", box, "RIGHT", 16, 0)
-    frame.onlyDecor = Check(frame, "Decor rewards only", function(v) UI().onlyDecor = v; offset = 0; Draw() end)
+    frame.onlyDecor = Check(frame, "Decor rewards only", Filter(2))
     frame.onlyDecor:SetPoint("LEFT", frame.onlyActive, "RIGHT", 150, 0)
     frame.sort = FlatButton(frame, "Sort", 150, 20)
     frame.sort:SetPoint("TOPRIGHT", -14, -68)
     frame.sort:SetScript("OnClick", function()
         local u2 = UI()
+        local decorTab = IsDecorTab(u2)
+        local sorts = decorTab and DECOR_SORTS or SORTS
+        local current = decorTab and (u2.decorSort or "name") or u2.sort
         local idx = 1
-        for i, s in ipairs(SORTS) do if s.key == u2.sort then idx = i end end
-        u2.sort = SORTS[idx % #SORTS + 1].key
+        for i, s in ipairs(sorts) do if s.key == current then idx = i end end
+        local nextKey = sorts[idx % #sorts + 1].key
+        if decorTab then u2.decorSort = nextKey else u2.sort = nextKey end
         Draw()
     end)
 
@@ -637,17 +861,13 @@ local function Build()
     head:SetPoint("TOPLEFT", 8, -98)
     head:SetPoint("TOPRIGHT", -8, -98)
     head:SetHeight(16)
-    local function Heading(key, label)
+    frame.heads = {}   -- relabelled per tab in Draw (HEADINGS)
+    for key in pairs(HEADINGS.people) do
         local fs = Text(head, "GameFontDisableSmall")
         fs:SetPoint("LEFT", head, "LEFT", COLS[key][1], 0)
-        fs:SetText(label)
+        fs:SetText(HEADINGS.people[key])
+        frame.heads[key] = fs
     end
-    Heading("who", "Who")
-    Heading("hood", "Neighbourhood")
-    Heading("title", "Endeavour")
-    Heading("bar", "Progress")
-    Heading("left", "Time left")
-    Heading("checked", "Read")
 
     frame.list = CreateFrame("Frame", nil, frame)
     frame.list:SetPoint("TOPLEFT", 8, -116)

@@ -339,6 +339,10 @@ local function Snapshot(info)
     return e
 end
 
+-- Told about every endeavour as it is read (Housing/Decor.lua: wishlist alerts).
+Hood.storedListeners = {}
+function Hood.OnStored(fn) Hood.storedListeners[#Hood.storedListeners + 1] = fn end
+
 local function Store(guid, info)
     local db = DB()
     if not db then return end
@@ -349,6 +353,10 @@ local function Store(guid, info)
         db.endeavours[guid] = { checked = time(), empty = true }
         eq.emptyThisPass[guid] = true
         eq.empty = eq.empty + 1
+    end
+    for _, fn in ipairs(Hood.storedListeners) do
+        local ok, err = pcall(fn, guid, db.endeavours[guid])
+        if not ok then geterrorhandler()(err) end
     end
     Changed()
 end
@@ -485,6 +493,7 @@ end
 -- ============================================================================
 
 Hood.DB = DB
+Hood.Changed = Changed
 Hood.Available = Available
 Hood.PauseReason = PauseReason
 

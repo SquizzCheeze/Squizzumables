@@ -1,0 +1,395 @@
+-- Housing/Decor.lua
+-- Phase 3 of the neighbourhood directory: DECOR. Builds on Housing/Neighbourhoods.lua.
+--
+--   * The decor list: every decor an endeavour rewards, plus every decor a
+--     neighbourhood vendor was seen selling, with how many you own (housing
+--     catalog) and which neighbourhoods are running that endeavour NOW, so you
+--     know where to go ("who can get me this").
+--   * Vendors are LEARNED, not typed in: opening a merchant inside a
+--     neighbourhood records its decor stock and links it to the endeavour that
+--     neighbourhood is running. A vendor seen during three or more different
+--     endeavours is probably always there, and is shown that way.
+--   * A wishlist (account-wide): when a scan finds a neighbourhood running an
+--     endeavour that gives a wished-for decor, one chat line per decor says
+--     where, with a sound. Each (decor, neighbourhood, endeavour cycle) is
+--     announced once.
+--
+-- Storage, all in SquizzumablesDB.hood:
+--   vendors[npcID] = { name, seen, hoods = {guid=true}, initiatives = {id=true},
+--                      items = { [itemID] = {decorID, name, cost} }, pendingHood }
+--   initiatives[initiativeID] = title     (names for vendor links)
+--   wishlist[decorID] = true
+--   alerted["decorID:guid:cycle"] = time()
+
+local addonName, ns = ...
+local Hood = ns.Hood
+if not (Hood and Hood.Available and Hood.Available()) then return end
+
+local Decor = {}
+Hood.Decor = Decor
+
+local PREFIX = "|cff33cc99Squizzumables:|r "
+local function Say(fmt, ...) print(PREFIX .. string.format(fmt, ...)) end
+
+local PERMANENT_AFTER = 3     -- different endeavours a vendor was seen during
+local ALERT_KEEP = 30 * 86400
+
+local function D()
+    local db = Hood.DB()
+    if not db then return nil end
+    db.vendors = db.vendors or {}
+    db.initiatives = db.initiatives or {}
+    db.wishlist = db.wishlist or {}
+    db.alerted = db.alerted or {}
+    return db
+end
+
+-- ============================================================================
+-- The housing catalog
+-- ============================================================================
+
+local DECOR_TYPE = Enum.HousingCatalogEntryType and Enum.HousingCatalogEntryType.Decor
+
+local function EntryByRecord(decorID)
+    if not (decorID and DECOR_TYPE and C_HousingCatalog and C_HousingCatalog.GetCatalogEntryInfoByRecordID) then return nil end
+    local ok, info = pcall(C_HousingCatalog.GetCatalogEntryInfoByRecordID, DECOR_TYPE, decorID)
+    return ok and info or nil
+end
+
+local function DecorFromItem(itemID)
+    if not (itemID and C_HousingCatalog and C_HousingCatalog.GetCatalogEntryInfoByItem) then return nil end
+    local ok, info = pcall(C_HousingCatalog.GetCatalogEntryInfoByItem, itemID)
+    if ok and info and info.recordID and (not DECOR_TYPE or info.entryType == DECOR_TYPE) then return info end
+    return nil
+end
+
+-- stored + placed + not yet redeemed (see HousingCatalogEntryInfo's field docs).
+function Decor.Owned(decorID)
+    local info = EntryByRecord(decorID)
+    if not info then return nil end
+    return (info.totalNumStored or 0) + (info.totalNumPlaced or 0) + (info.remainingRedeemable or 0), info
+end
+
+function Decor.Name(decorID, fallback)
+    local info = EntryByRecord(decorID)
+    return info and info.name or fallback or ("Decor " .. tostring(decorID))
+end
+
+-- ============================================================================
+-- Vendors: learned when you open one inside a neighbourhood
+-- ============================================================================
+
+local function NpcID(unit)
+    local guid = UnitGUID(unit)
+    if not guid or not canaccessvalue(guid) then return nil end
+    local kind, _, _, _, _, id = strsplit("-", guid)
+    if kind ~= "Creature" and kind ~= "Vehicle" then return nil end
+    return tonumber(id)
+end
+
+local function CostText(i)
+    local parts = {}
+    local info = C_MerchantFrame and C_MerchantFrame.GetItemInfo and C_MerchantFrame.GetItemInfo(i)
+    if info and info.price and info.price > 0 then parts[#parts + 1] = GetMoneyString(info.price) end
+    for j = 1, GetMerchantItemCostInfo(i) or 0 do
+        local tex, value = GetMerchantItemCostItem(i, j)
+        if tex and value then parts[#parts + 1] = value .. " |T" .. tex .. ":0|t" end
+    end
+    return table.concat(parts, " ")
+end
+
+local function Link(db, v, initiativeID, title)
+    v.initiatives[initiativeID] = true
+    if title then db.initiatives[initiativeID] = title end
+end
+
+local function LearnVendor()
+    local here = C_Housing.GetCurrentNeighborhoodGUID and C_Housing.GetCurrentNeighborhoodGUID()
+    if not here then return end
+    local id = NpcID("npc")
+    local db = D()
+    if not (id and db) then return end
+    local items, n = {}, 0
+    for i = 1, GetMerchantNumItems() or 0 do
+        local itemID = GetMerchantItemID(i)
+        local entry = DecorFromItem(itemID)
+        if entry then
+            items[itemID] = { decorID = entry.recordID, name = entry.name, cost = CostText(i) }
+            n = n + 1
+        end
+    end
+    if n == 0 and not db.vendors[id] then return end   -- not a decor vendor
+    local v = db.vendors[id] or { initiatives = {}, hoods = {}, items = {} }
+    db.vendors[id] = v
+    local name = UnitName("npc")
+    if name and canaccessvalue(name) then v.name = name end
+    v.seen = time()
+    v.hoods[here] = true
+    for itemID, it in pairs(items) do v.items[itemID] = it end
+    local e = db.endeavours[here]
+    if e and not e.empty and e.initiativeID and (not e.endsAt or e.endsAt > time()) then
+        Link(db, v, e.initiativeID, e.title)
+    else
+        -- Not read (or stale): read it, and link when the answer is stored.
+        v.pendingHood = here
+        Hood.chatty = false
+        Hood.ReadEndeavours({ here })
+    end
+    if Hood.verbose then Say("vendor %s: %d decor item(s) recorded.", tostring(v.name), n) end
+    Hood.Changed()
+end
+
+function Decor.IsPermanent(v)
+    local n = 0
+    for _ in pairs(v.initiatives or {}) do n = n + 1 end
+    return n >= PERMANENT_AFTER
+end
+
+-- ============================================================================
+-- The decor list
+-- ============================================================================
+
+-- Who to show for a neighbourhood: a Battle.net friend there, else a guild
+-- member, else you, else the public owner.
+local function PeopleIndex(db)
+    local byGuid = {}
+    local rank = { bnet = 1, guild = 2, me = 3 }
+    for key, p in pairs(db.people) do
+        for guid in pairs(p.hoods or {}) do
+            local cur = byGuid[guid]
+            if not cur or (rank[p.kind] or 9) < (rank[cur.kind] or 9) then
+                byGuid[guid] = { key = key, kind = p.kind,
+                    who = p.kind == "me" and "You" or (p.label and p.label:match("^(.-)#%d+$")) or p.label }
+            end
+        end
+    end
+    return byGuid
+end
+
+-- initiativeID -> { guid, ... } running it now.
+local function RunningNow(db)
+    local out, now = {}, time()
+    for guid, e in pairs(db.endeavours) do
+        if not e.empty and e.initiativeID and (not e.endsAt or e.endsAt > now) then
+            local l = out[e.initiativeID] or {}
+            out[e.initiativeID] = l
+            l[#l + 1] = guid
+        end
+    end
+    return out
+end
+
+-- Every decor we know a source for. Each entry:
+--   { decorID, name, owned, wish, sources = {...}, initiatives = {id=true},
+--     where = { {guid, who, key, hoodName, public, pct}, ... }, always = bool }
+function Decor.List()
+    local db = D()
+    if not db then return {} end
+    local byID = {}
+    local function Get(decorID, name)
+        local d = byID[decorID]
+        if not d then
+            d = { decorID = decorID, sources = {}, initiatives = {}, seenSource = {} }
+            byID[decorID] = d
+        end
+        d.fallbackName = d.fallbackName or name
+        return d
+    end
+    for _, e in pairs(db.endeavours) do
+        if not e.empty and e.initiativeID then
+            db.initiatives[e.initiativeID] = e.title or db.initiatives[e.initiativeID]
+            for _, r in ipairs(e.rewards or {}) do
+                if r.decorID then
+                    local d = Get(r.decorID, r.title)
+                    local tag = "r" .. e.initiativeID .. ":" .. tostring(r.milestone)
+                    if not d.seenSource[tag] then
+                        d.seenSource[tag] = true
+                        d.sources[#d.sources + 1] = { kind = "reward", initiativeID = e.initiativeID,
+                            title = e.title, need = r.need, milestone = r.milestone }
+                    end
+                    d.initiatives[e.initiativeID] = true
+                end
+            end
+        end
+    end
+    for npcID, v in pairs(db.vendors) do
+        local always = Decor.IsPermanent(v)
+        for _, it in pairs(v.items or {}) do
+            if it.decorID then
+                local d = Get(it.decorID, it.name)
+                local tag = "v" .. npcID
+                if not d.seenSource[tag] then
+                    d.seenSource[tag] = true
+                    d.sources[#d.sources + 1] = { kind = "vendor", npcID = npcID, vendor = v.name,
+                        cost = it.cost, always = always, initiatives = v.initiatives }
+                end
+                if always then d.always = true end
+                for id in pairs(v.initiatives or {}) do d.initiatives[id] = true end
+            end
+        end
+    end
+    local people = PeopleIndex(db)
+    local running = RunningNow(db)
+    local out = {}
+    for decorID, d in pairs(byID) do
+        d.seenSource = nil
+        d.owned = Decor.Owned(decorID)
+        d.name = Decor.Name(decorID, d.fallbackName)
+        d.wish = db.wishlist[decorID] and true or false
+        d.where = {}
+        local seen = {}
+        for id in pairs(d.initiatives) do
+            for _, guid in ipairs(running[id] or {}) do
+                if not seen[guid] then
+                    seen[guid] = true
+                    local p = people[guid]
+                    local hood = db.hoods[guid]
+                    local e = db.endeavours[guid]
+                    d.where[#d.where + 1] = { guid = guid, key = p and p.key, kind = p and p.kind,
+                        who = p and p.who or (hood and hood.owner) or "-", hoodName = hood and hood.name,
+                        public = not p and hood and hood.public or nil, pct = e and e.pct, title = e and e.title }
+                end
+            end
+        end
+        -- Friends first, then guild, you, public.
+        local rank = { bnet = 1, guild = 2, me = 3 }
+        table.sort(d.where, function(a, b)
+            local ra, rb = rank[a.kind] or 9, rank[b.kind] or 9
+            if ra ~= rb then return ra < rb end
+            return (a.who or "") < (b.who or "")
+        end)
+        out[#out + 1] = d
+    end
+    return out
+end
+
+function Decor.InitiativeTitle(id)
+    local db = D()
+    return db and db.initiatives[id] or ("endeavour " .. tostring(id))
+end
+
+-- ============================================================================
+-- Wishlist and alerts
+-- ============================================================================
+
+function Decor.IsWished(decorID)
+    local db = D()
+    return db and db.wishlist[decorID] and true or false
+end
+
+function Decor.ToggleWish(decorID)
+    local db = D()
+    if not db then return end
+    if db.wishlist[decorID] then
+        db.wishlist[decorID] = nil
+        Say("%s removed from your wishlist.", Decor.Name(decorID))
+    else
+        db.wishlist[decorID] = true
+        local d
+        for _, x in ipairs(Decor.List()) do if x.decorID == decorID then d = x end end
+        local n = d and #d.where or 0
+        Say("%s added to your wishlist%s", Decor.Name(decorID),
+            n > 0 and string.format(": available now in %d neighbourhood(s).", n)
+            or ". You'll hear when a scan finds it.")
+    end
+    Hood.Changed()
+end
+
+-- Does endeavour e give this decor (as a reward, or through a vendor seen
+-- during it)?
+local function Gives(db, e, decorID)
+    for _, r in ipairs(e.rewards or {}) do
+        if r.decorID == decorID then return "reward" end
+    end
+    for _, v in pairs(db.vendors) do
+        if v.initiatives and v.initiatives[e.initiativeID] then
+            for _, it in pairs(v.items or {}) do
+                if it.decorID == decorID then return "vendor", v end
+            end
+        end
+    end
+    return nil
+end
+
+local pending = {}      -- [decorID] = { {guid, how, vendor}, ... }
+local flushTimer
+
+local function Flush()
+    flushTimer = nil
+    local db = D()
+    if not db then return end
+    local people = PeopleIndex(db)
+    local any = false
+    for decorID, list in pairs(pending) do
+        any = true
+        local names = {}
+        for i, a in ipairs(list) do
+            if i > 4 then names[#names + 1] = string.format("and %d more", #list - 4); break end
+            local p = people[a.guid]
+            local hood = db.hoods[a.guid]
+            names[#names + 1] = string.format("%s (%s)", hood and hood.name or "?", p and p.who or "public")
+        end
+        local first = list[1]
+        local how = first.how == "vendor" and ("sold by " .. tostring(first.vendor and first.vendor.name or "a vendor"))
+            or "an endeavour reward"
+        Say("|cffffd100wishlist:|r %s is %s in %s. Open /sqhood, Decor tab.", Decor.Name(decorID), how,
+            table.concat(names, ", "))
+    end
+    wipe(pending)
+    if any then PlaySound(SOUNDKIT.TELL_MESSAGE) end
+end
+
+Hood.OnStored(function(guid, e)
+    local db = D()
+    if not (db and e) or e.empty or not e.initiativeID then return end
+    if e.title then db.initiatives[e.initiativeID] = e.title end
+    -- Link vendors that were waiting for this neighbourhood's endeavour.
+    for _, v in pairs(db.vendors) do
+        if v.pendingHood == guid then
+            v.pendingHood = nil
+            Link(db, v, e.initiativeID, e.title)
+        end
+    end
+    if e.endsAt and e.endsAt <= time() then return end
+    for decorID in pairs(db.wishlist) do
+        local how, v = Gives(db, e, decorID)
+        if how then
+            local key = decorID .. ":" .. guid .. ":" .. tostring(e.cycleID or e.initiativeID)
+            if not db.alerted[key] then
+                db.alerted[key] = time()
+                local l = pending[decorID] or {}
+                pending[decorID] = l
+                l[#l + 1] = { guid = guid, how = how, vendor = v }
+                if flushTimer then flushTimer:Cancel() end
+                flushTimer = C_Timer.NewTimer(2, Flush)
+            end
+        end
+    end
+end)
+
+-- ============================================================================
+-- Events
+-- ============================================================================
+
+local learnTimer
+local function LearnSoon()
+    if learnTimer then learnTimer:Cancel() end
+    learnTimer = C_Timer.NewTimer(0.5, function() learnTimer = nil; LearnVendor() end)
+end
+
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("MERCHANT_SHOW")
+ev:RegisterEvent("MERCHANT_UPDATE")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_LOGIN" then
+        local db = D()
+        if not db then return end
+        local now = time()
+        for k, t in pairs(db.alerted) do
+            if now - t > ALERT_KEEP then db.alerted[k] = nil end
+        end
+        return
+    end
+    LearnSoon()
+end)
