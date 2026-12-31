@@ -323,6 +323,7 @@ local function SourceLine(s)
     for id in pairs(s.initiatives or {}) do during[#during + 1] = Hood.Decor.InitiativeTitle(id) end
     table.sort(during)
     local when = s.always and "seems to be always there"
+        or (s.during and ("during " .. s.during))   -- a known endeavour vendor (Decor.KNOWN_VENDORS)
         or (#during > 0 and ("during " .. table.concat(during, ", ")) or "endeavour not known yet")
     return string.format("Vendor: %s, %s%s", s.vendor or "?", when, (s.cost and s.cost ~= "") and (" - " .. s.cost) or "")
 end

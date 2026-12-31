@@ -31,7 +31,28 @@ Hood.Decor = Decor
 local PREFIX = "|cff33cc99Squizzumables:|r "
 local function Say(fmt, ...) print(PREFIX .. string.format(fmt, ...)) end
 
-local PERMANENT_AFTER = 2     -- different endeavours a vendor was seen during
+-- Endeavour vendors by name -> the endeavour they come with (English names).
+-- From housing.wowdb.com/endeavors (all 14 endeavour pages, read 2026-12-31);
+-- the endeavours with no vendor there (Community Pool, Relic Replication,
+-- Riders of the Storm, Study Abroad) are simply absent. This overrides the
+-- description guess in IsPermanent, and links a vendor (learned, or named on a
+-- catalog entry) to its endeavour by TITLE once that endeavour has been read.
+local KNOWN_VENDORS = {
+    ["Hesta Forlath"]     = "Artistic Aid",
+    ["Timicky"]           = "Candle Culture",
+    ["Aeeshna"]           = "Consortium Consternation",
+    ["Roshai Lightstep"]  = "Every Bakar Has Its Day",
+    ["Brother Dovetail"]  = "Friend of the Grummles",
+    ["Cursed Keepsake"]   = "Friend of the Grummles",
+    ["Griftah"]           = "Knock-off Amani",
+    ["Pascal-K1N6"]       = "Moderate Mechanization",
+    ["Hordranin"]         = "Reaching Beyond the Possible",
+    ["Harlowe Marl"]      = "Smell Sensation",
+    ["Taifa"]             = "Vacation Season",
+}
+Decor.KNOWN_VENDORS = KNOWN_VENDORS
+
+local PERMANENT_AFTER = 2    -- different endeavours a vendor was seen during
 local ALERT_KEEP = 30 * 86400
 
 local function D()
@@ -169,6 +190,7 @@ end
 
 function Decor.IsPermanent(v)
     if v.always ~= nil then return v.always end
+    if v.name and KNOWN_VENDORS[v.name] then return false end
     local n, mentioned, known = 0, false, false
     local db = D()
     local texts = db and db.initiativeText or {}
@@ -313,6 +335,19 @@ local function CatalogInitiatives(db, vendor)
     local hit = linkMemo[vendor]
     if hit == nil then
         hit = false
+        -- A known endeavour vendor links by its endeavour's title, not by text.
+        local known = KNOWN_VENDORS[vendor]
+        if known then
+            known = known:lower()
+            for id, title in pairs(db.initiatives) do
+                if type(title) == "string" and title:lower() == known then
+                    hit = hit or {}
+                    hit[id] = true
+                end
+            end
+            linkMemo[vendor] = hit
+            return hit or nil
+        end
         local words = NameWords(vendor)
         if #words > 0 then
             for id, text in pairs(texts) do
@@ -423,11 +458,18 @@ function Decor.List()
                 if not d.seenSource[tag] then
                     d.seenSource[tag] = true
                     d.sources[#d.sources + 1] = { kind = "vendor", npcID = npcID, vendor = v.name,
-                        cost = it.cost, always = always, initiatives = v.initiatives }
+                        cost = it.cost, always = always, initiatives = v.initiatives,
+                        during = v.name and KNOWN_VENDORS[v.name] }
                 end
                 if always then d.always = true end
                 if not always then
                     for id in pairs(v.initiatives or {}) do d.initiatives[id] = true end
+                    -- A known endeavour vendor: also every endeavour of that title.
+                    local known = v.name and KNOWN_VENDORS[v.name]
+                    if known then
+                        d.knownEndeavour = known
+                        for id in pairs(CatalogInitiatives(db, v.name) or {}) do d.initiatives[id] = true end
+                    end
                 end
             end
         end
@@ -442,17 +484,19 @@ function Decor.List()
         for decorID, c in pairs(catalog) do
             local d = Get(decorID, c.name)
             d.catalog = c
-            local ids = c.vendor and not permanent[c.vendor] and CatalogInitiatives(db, c.vendor)
-            if ids then
+            local known = c.vendor and KNOWN_VENDORS[c.vendor]
+            local ids = c.vendor and (known or not permanent[c.vendor]) and CatalogInitiatives(db, c.vendor)
+            if ids or known then
                 local merged = false
                 for _, s in ipairs(d.sources) do
                     if s.kind == "vendor" and s.vendor == c.vendor then merged = true end
                 end
                 if not merged then
                     d.sources[#d.sources + 1] = { kind = "vendor", vendor = c.vendor, fromCatalog = true,
-                        always = false, initiatives = ids }
+                        always = false, initiatives = ids or {}, during = known }
                 end
-                for id in pairs(ids) do d.initiatives[id] = true end
+                for id in pairs(ids or {}) do d.initiatives[id] = true end
+                if known then d.knownEndeavour = known end
             end
         end
     end
@@ -467,7 +511,7 @@ function Decor.List()
             d.owned = Decor.Owned(decorID)
             d.name = Decor.Name(decorID, d.fallbackName)
         end
-        d.fromEndeavour = next(d.initiatives) ~= nil
+        d.fromEndeavour = next(d.initiatives) ~= nil or d.knownEndeavour ~= nil
         d.wish = db.wishlist[decorID] and true or false
         d.where = {}
         local seen = {}
