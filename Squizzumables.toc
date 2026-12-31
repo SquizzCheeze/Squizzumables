@@ -84,11 +84,6 @@ Maps\Waypoints.lua
 Maps\FlightPaths_Forever.lua
 Maps\FlightMap.lua
 Maps\EventTracker.lua
-Housing\Neighbourhoods.lua
-Housing\Decor.lua
-Housing\EndeavourTheme.lua
-Housing\NeighbourhoodsWindow.lua
-Housing\NeighbourhoodsExtras.lua
 Quest\ObjectiveTracker.lua
 Quest\AchievementTracker.lua
 Quest\QuestExtras.lua

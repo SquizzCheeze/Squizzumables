@@ -33,6 +33,9 @@ local BH = ns.BH
 
 local DT = {}
 ns.DataTexts = DT
+-- Public, so other addons can put a datatext on this bar (SquizzHood does):
+-- Register(key, def) before PLAYER_LOGIN, then Refresh(key); Format(label, value).
+_G.SquizzumablesDataTexts = DT
 
 local S = BH.Secrets
 local MAX_SLOTS = 3
