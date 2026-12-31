@@ -86,6 +86,7 @@ Maps\FlightMap.lua
 Maps\EventTracker.lua
 Housing\Neighbourhoods.lua
 Housing\Decor.lua
+Housing\EndeavourTheme.lua
 Housing\NeighbourhoodsWindow.lua
 Housing\NeighbourhoodsExtras.lua
 Quest\ObjectiveTracker.lua
