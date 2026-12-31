@@ -1,11 +1,11 @@
 -- Housing/Neighbourhoods.lua
--- Phase 1 of the neighbourhood directory: the ENGINE only, driven by /sqhood.
+-- The neighbourhood directory ENGINE. Housing/NeighbourhoodsWindow.lua draws it.
 -- Finds neighbourhoods (your own houses, Battle.net friends' and guild
 -- members' houses, the public house finder) and reads each one's active
 -- endeavour, keeping the answers account-wide in SquizzumablesDB.hood.
 --
--- Nothing runs on its own yet: every scan starts from /sqhood. The window,
--- decor search, alerts and the rest are later phases.
+-- Nothing runs on its own: every scan starts from /sqhood or the window (which
+-- also tops up stale endeavours when opened). Decor search and alerts are later phases.
 --
 -- Written from how the game's API behaves (Blizzard's own source, plus what
 -- Vamoose's Neighbors shows is possible), never from that addon's code: it
@@ -34,6 +34,25 @@ ns.Hood = Hood
 
 local PREFIX = "|cff33cc99Squizzumables:|r "
 local function Say(fmt, ...) print(PREFIX .. string.format(fmt, ...)) end
+-- Progress lines: printed for scans started from /sqhood (Hood.chatty), kept
+-- out of chat when the window started them (it shows Hood.Status instead).
+local function Note(fmt, ...) if Hood.chatty or Hood.verbose then Say(fmt, ...) end end
+
+-- The window (and anything else) listens here; called whenever stored data or
+-- the scan state changes. Coalesced to one call per frame.
+local listeners, changePending = {}, false
+function Hood.OnChange(fn) listeners[#listeners + 1] = fn end
+local function Changed()
+    if changePending then return end
+    changePending = true
+    C_Timer.After(0, function()
+        changePending = false
+        for _, fn in ipairs(listeners) do
+            local ok, err = pcall(fn)
+            if not ok then geterrorhandler()(err) end
+        end
+    end)
+end
 
 -- Timings (seconds).
 local ASK_GAP = 0.4          -- between two requests to the server
@@ -67,7 +86,7 @@ local function DB()
     return d
 end
 
-local sessionHouses = {}   -- [neighborhoodGUID] = { {houseGUID, plotID, owner, houseName}, ... }
+local sessionHouses = {}   -- [neighborhoodGUID] = { {houseGUID, plotID, owner, houseName, person}, ... }
 
 local function NoteHouses(personKey, houseInfos)
     local db = DB()
@@ -92,12 +111,18 @@ local function NoteHouses(personKey, houseInfos)
             if h.houseGUID then
                 local list = sessionHouses[guid] or {}
                 sessionHouses[guid] = list
-                list[#list + 1] = { houseGUID = h.houseGUID, plotID = h.plotID,
-                                    owner = h.ownerName, houseName = h.houseName }
+                local entry
+                for _, old in ipairs(list) do
+                    if old.houseGUID == h.houseGUID then entry = old end
+                end
+                if not entry then entry = {}; list[#list + 1] = entry end
+                entry.houseGUID, entry.plotID = h.houseGUID, h.plotID
+                entry.owner, entry.houseName, entry.person = h.ownerName, h.houseName, personKey
             end
         end
     end
     if person then person.checked = time() end
+    Changed()
     return n
 end
 
@@ -171,7 +196,8 @@ local function WalkNext()
         walk.out = nil
         local cb = walk.onDone
         walk.onDone = nil
-        Say("houses walk done: %d people asked, %d houses found.", #walk.list, walk.found)
+        Note("houses walk done: %d people asked, %d houses found.", #walk.list, walk.found)
+        Changed()
         if cb then cb() end
         return
     end
@@ -209,7 +235,8 @@ end
 function Hood.WalkPeople(list, onDone)
     if walk.running then Say("a houses walk is already running."); return end
     walk.list, walk.i, walk.found, walk.running, walk.onDone = list, 0, 0, true, onDone
-    Say("asking %d people for their houses...", #list)
+    Note("asking %d people for their houses...", #list)
+    Changed()
     WalkNext()
 end
 
@@ -227,7 +254,7 @@ function Hood.RefreshOwn(onDone)
         if ownPending then
             local cb = ownPending
             ownPending = nil
-            Say("your house list did not answer.")
+            Note("your house list did not answer.")
             if type(cb) == "function" then cb() end
         end
     end)
@@ -241,14 +268,15 @@ function Hood.RefreshPublic(onDone)
         if publicPending then
             local cb = publicPending
             publicPending = nil
-            Say("the house finder did not answer.")
+            Note("the house finder did not answer.")
             if type(cb) == "function" then cb() end
         end
     end)
 end
 
+-- Also fed by the player browsing Blizzard's house finder (no request of
+-- ours outstanding): the list is the same, so it is recorded either way.
 local function OnFinderList(infos)
-    if not publicPending then return end
     local cb = publicPending
     publicPending = nil
     local db = DB()
@@ -264,7 +292,8 @@ local function OnFinderList(infos)
             hood.public = true
         end
     end
-    Say("house finder: %d neighbourhood(s).", n)
+    if cb then Note("house finder: %d neighbourhood(s).", n) end
+    Changed()
     if type(cb) == "function" then cb() end
 end
 
@@ -316,6 +345,7 @@ local function Store(guid, info)
         eq.emptyThisPass[guid] = true
         eq.empty = eq.empty + 1
     end
+    Changed()
 end
 
 local function HandBack()
@@ -353,7 +383,8 @@ local function QueueNext()
         for _, e in pairs(db and db.endeavours or {}) do
             if not e.empty and e.checked and time() - e.checked < 600 then found = found + 1 end
         end
-        Say("endeavours done: %d asked, %d with an endeavour.", eq.done, found)
+        Note("endeavours done: %d asked, %d with an endeavour.", eq.done, found)
+        Changed()
         local cb = eq.onDone
         eq.onDone = nil
         if cb then cb() end
@@ -392,24 +423,43 @@ local function OnInitiativeUpdated()
     C_Timer.After(ASK_GAP, QueueNext)
 end
 
--- force: ask even the ones checked recently.
+-- force: ask even the ones checked recently. A TABLE of GUIDs reads exactly
+-- those (the window's per-row refresh); while a pass runs they join its queue.
 function Hood.ReadEndeavours(force, onDone)
-    if eq.running then Say("an endeavour pass is already running."); return end
+    if type(force) == "table" and eq.running then
+        for _, g in ipairs(force) do eq.list[#eq.list + 1] = g end
+        eq.total = (eq.total or 0) + #force
+        Changed()
+        return
+    end
+    if eq.running then Note("an endeavour pass is already running."); return end
     local db = DB()
     if not db then return end
     local list, now = {}, time()
-    for guid in pairs(db.hoods) do
-        local e = db.endeavours[guid]
-        local stale = not e or not e.checked
-            or (e.empty and now - e.checked > EMPTY_RETRY_AFTER)
-            or (e.endsAt and now > e.endsAt)
-            or (now - e.checked > 6 * 3600)
-        if force or stale then list[#list + 1] = guid end
+    if type(force) == "table" then
+        for _, g in ipairs(force) do list[#list + 1] = g end
+    else
+        for guid in pairs(db.hoods) do
+            local e = db.endeavours[guid]
+            local stale = not e or not e.checked
+                or (e.empty and now - e.checked > EMPTY_RETRY_AFTER)
+                or (e.endsAt and now > e.endsAt)
+                or (now - e.checked > 6 * 3600)
+            if force or stale then list[#list + 1] = guid end
+        end
+        table.sort(list)
+        -- Nothing stale: no pass at all, so the viewing context is left alone.
+        if #list == 0 then
+            Note("every endeavour is up to date.")
+            if onDone then onDone() end
+            return
+        end
     end
-    table.sort(list)
+    eq.total = #list
     eq.list, eq.done, eq.empty, eq.retried, eq.emptyThisPass = list, 0, 0, false, {}
     eq.running, eq.onDone = true, onDone
-    Say("reading %d neighbourhood endeavour(s)...", #list)
+    Note("reading %d neighbourhood endeavour(s)...", #list)
+    Changed()
     QueueNext()
 end
 
@@ -421,7 +471,111 @@ function Hood.Stop()
     if eq.timer then eq.timer:Cancel() end
     eq.fetching = nil
     if wasReading then HandBack() end
-    Say("stopped.")
+    Note("stopped.")
+    Changed()
+end
+
+-- ============================================================================
+-- For the window (Housing/NeighbourhoodsWindow.lua)
+-- ============================================================================
+
+Hood.DB = DB
+Hood.Available = Available
+Hood.PauseReason = PauseReason
+
+function Hood.Busy() return walk.running or eq.running or false end
+
+-- One line saying what is happening, or nil when idle.
+function Hood.Status()
+    local why = (walk.running or eq.running) and PauseReason()
+    if walk.running then
+        return string.format("Asking for houses: %d / %d%s", math.min(walk.i, #walk.list), #walk.list,
+            why and (" (waiting: " .. why .. ")") or "")
+    end
+    if eq.running then
+        local total = math.max(eq.total or 0, eq.done)
+        return string.format("Reading endeavours: %d / %d%s", eq.done, total,
+            why and (" (waiting: " .. why .. ")") or "")
+    end
+    return nil
+end
+
+-- which: "all" | "friends" | "guild" | "public" | "mine". chatty prints progress.
+function Hood.Scan(which, chatty)
+    if Hood.Busy() then Note("a scan is already running."); return end
+    Hood.chatty = chatty and true or false
+    local function Read() Hood.ReadEndeavours(which == "mine") end
+    if which == "all" then
+        if IsInGuild() then C_GuildInfo.GuildRoster() end
+        Hood.RefreshOwn(function()
+            Hood.RefreshPublic(function()
+                local people = BNetFriends()
+                for _, g in ipairs(GuildMembers()) do people[#people + 1] = g end
+                Hood.WalkPeople(people, Read)
+            end)
+        end)
+    elseif which == "friends" then
+        Hood.WalkPeople(BNetFriends(), Read)
+    elseif which == "guild" then
+        if IsInGuild() then C_GuildInfo.GuildRoster() end
+        Hood.WalkPeople(GuildMembers(), Read)
+    elseif which == "public" then
+        Hood.RefreshPublic(Read)
+    elseif which == "mine" then
+        Hood.RefreshOwn(Read)
+    end
+    Changed()
+end
+
+-- Re-ask one person for their houses (house GUIDs only live for a session,
+-- so after a /reload a row has to do this before it can visit).
+function Hood.FetchPerson(key, onDone)
+    if key == "me" then Hood.RefreshOwn(onDone); return true end
+    local who
+    local pool = key:sub(1, 3) == "bt:" and BNetFriends() or GuildMembers()
+    for _, p in ipairs(pool) do if p.key == key then who = p end end
+    if not who then return false end
+    if walk.running then
+        walk.list[#walk.list + 1] = who
+    else
+        Hood.chatty = false
+        Hood.WalkPeople({ who }, onDone)
+    end
+    return true
+end
+
+-- The house to visit for a row: the person's own house in that neighbourhood,
+-- else any house there we know this session (any one gets you to the vendors).
+function Hood.HouseFor(guid, personKey)
+    local list = sessionHouses[guid]
+    if not list then return nil end
+    for _, h in ipairs(list) do
+        if personKey and h.person == personKey then return h end
+    end
+    return list[1]
+end
+
+-- C_Housing.GetVisitCooldownInfo: seconds left, or 0. Read defensively: a
+-- cooldown field can be secret, and the call may return nothing.
+function Hood.VisitCooldownLeft()
+    if not C_Housing.GetVisitCooldownInfo then return 0 end
+    local ok, left = pcall(function()
+        local cd = C_Housing.GetVisitCooldownInfo()
+        if not cd or not cd.isEnabled then return 0 end
+        local start, dur = cd.startTime, cd.duration
+        if not canaccessvalue(start) then return 0 end
+        if not canaccessvalue(dur) then return 0 end
+        if not start or start == 0 or not dur then return 0 end
+        return math.max(0, start + dur - GetTime())
+    end)
+    return ok and left or 0
+end
+
+-- Decor names for a reward, from the housing catalog (nil when unknown).
+function Hood.DecorName(decorID)
+    if not (decorID and C_HousingCatalog and C_HousingCatalog.GetCatalogEntryInfoByRecordID) then return nil end
+    local ok, info = pcall(C_HousingCatalog.GetCatalogEntryInfoByRecordID, Enum.HousingCatalogEntryType.Decor, decorID)
+    return ok and info and info.name or nil
 end
 
 -- ============================================================================
@@ -503,11 +657,15 @@ end
 -- Session-only: houses in a neighbourhood that can be visited right now.
 function Hood.GetVisitableHouses(guid) return sessionHouses[guid] end
 
+Hood.Ago = Ago
+Hood.Left = Left
+
 -- ============================================================================
 -- /sqhood
 -- ============================================================================
 
 local function Help()
+    Say("/sqhood - open or close the neighbourhood directory window")
     Say("/sqhood scan - your houses, friends, guild and the house finder, then every endeavour")
     Say("/sqhood friends | guild | public | mine - just that source (then read endeavours)")
     Say("/sqhood read [all] - re-read endeavours (all = even recently read ones)")
@@ -559,24 +717,16 @@ SlashCmdList.SQUIZZHOOD = function(msg)
         or cmd == "mine" or cmd == "read"
     if scanning and why then Say("waiting: %s. It will carry on by itself.", why) end
 
-    if cmd == "scan" then
-        Hood.RefreshOwn(function()
-            Hood.RefreshPublic(function()
-                local people = BNetFriends()
-                for _, g in ipairs(GuildMembers()) do people[#people + 1] = g end
-                Hood.WalkPeople(people, function() Hood.ReadEndeavours(false) end)
-            end)
-        end)
-    elseif cmd == "friends" then
-        Hood.WalkPeople(BNetFriends(), function() Hood.ReadEndeavours(false) end)
-    elseif cmd == "guild" then
-        if IsInGuild() then C_GuildInfo.GuildRoster() end
-        Hood.WalkPeople(GuildMembers(), function() Hood.ReadEndeavours(false) end)
-    elseif cmd == "public" then
-        Hood.RefreshPublic(function() Hood.ReadEndeavours(false) end)
-    elseif cmd == "mine" then
-        Hood.RefreshOwn(function() Hood.ReadEndeavours(true) end)
+    if cmd == "" or cmd == "show" then
+        if Hood.ToggleWindow then Hood.ToggleWindow() else Help() end
+    elseif cmd == "help" then
+        Help()
+    elseif cmd == "scan" then
+        Hood.Scan("all", true)
+    elseif cmd == "friends" or cmd == "guild" or cmd == "public" or cmd == "mine" then
+        Hood.Scan(cmd, true)
     elseif cmd == "read" then
+        Hood.chatty = true
         Hood.ReadEndeavours(arg == "all")
     elseif cmd == "list" then
         Hood.PrintList(arg ~= "" and arg or nil)
@@ -620,6 +770,7 @@ SlashCmdList.SQUIZZHOOD = function(msg)
         if SquizzumablesDB then SquizzumablesDB.hood = nil end
         wipe(sessionHouses)
         Say("all neighbourhood data forgotten.")
+        Changed()
     else
         Help()
     end

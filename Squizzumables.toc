@@ -85,6 +85,7 @@ Maps\FlightPaths_Forever.lua
 Maps\FlightMap.lua
 Maps\EventTracker.lua
 Housing\Neighbourhoods.lua
+Housing\NeighbourhoodsWindow.lua
 Quest\ObjectiveTracker.lua
 Quest\AchievementTracker.lua
 Quest\QuestExtras.lua
