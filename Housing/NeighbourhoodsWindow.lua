@@ -24,12 +24,12 @@ local addonName, ns = ...
 local Hood = ns.Hood
 if not (Hood and Hood.Available and Hood.Available()) then return end
 
-local W = 760
-local ROWS = 12
-local ROW_H = 28
--- List top (116) + the rows + a 34px footer strip, so the status line never
--- sits on the last row (it did at a fixed 476).
-local H = 116 + ROWS * (ROW_H + 2) + 34
+local W = 840
+local ROWS = 9
+local ROW_H = 46
+-- List top (150) + the cards (4px apart) + 10px air + the 40px footer, so the
+-- status line never sits on the last card.
+local H = 150 + ROWS * (ROW_H + 4) - 4 + 10 + 40
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 local TABS = {
@@ -56,10 +56,6 @@ local FILTERS = {
                { flag = "onlyFav", label = "Favourites only" } },
     decor  = { { flag = "decorAvail", label = "Available now" }, { flag = "decorWish", label = "Wishlist" },
                { flag = "decorEndeavour", label = "Endeavour decor only" } },
-}
-local HEADINGS = {
-    people = { who = "Who", hood = "Neighbourhood", title = "Endeavour", bar = "Progress", left = "Time left", checked = "Read" },
-    decor  = { who = "Decor", hood = "Owned", title = "Source", bar = "", left = "Places now", checked = "Wish" },
 }
 local function IsDecorTab(u) return u.tab == "decor" end
 
@@ -466,8 +462,203 @@ local function RowMenu(row)
 end
 
 -- ============================================================================
--- Drawing
+-- Look (2.x redesign, 2026-12-31)
 -- ============================================================================
+-- Flat, card-based and theme-coloured: a header band with live stats, a
+-- segmented tab control with counts, chip filters, two-line cards with an
+-- avatar, a gradient progress bar carrying milestone ticks, a coloured
+-- time-left pill and a filled Visit button. Everything is plain textures on
+-- WHITE8X8, coloured from the theme accent (ns.GetAccentColor), so a theme
+-- change only needs a /reload, like the rest of the addon.
+
+local FONT = STANDARD_TEXT_FONT
+local fontTitle = CreateFont("SquizzHoodTitleFont")
+fontTitle:SetFont(FONT, 19, "")
+fontTitle:SetShadowOffset(1, -1)
+fontTitle:SetShadowColor(0, 0, 0, 0.8)
+local fontStat = CreateFont("SquizzHoodStatFont")
+fontStat:SetFont(FONT, 17, "")
+fontStat:SetShadowOffset(1, -1)
+fontStat:SetShadowColor(0, 0, 0, 0.8)
+local fontName = CreateFont("SquizzHoodNameFont")
+fontName:SetFont(FONT, 13, "")
+fontName:SetShadowOffset(1, -1)
+fontName:SetShadowColor(0, 0, 0, 0.6)
+local fontSmall = CreateFont("SquizzHoodSmallFont")
+fontSmall:SetFont(FONT, 11, "")
+fontSmall:SetShadowOffset(1, -1)
+fontSmall:SetShadowColor(0, 0, 0, 0.6)
+local fontTiny = CreateFont("SquizzHoodTinyFont")
+fontTiny:SetFont(FONT, 10, "")
+fontTiny:SetShadowOffset(1, -1)
+fontTiny:SetShadowColor(0, 0, 0, 0.5)
+
+local CARD_GAP = 4
+local LIST_TOP = 150
+local FOOTER = 40
+
+local DIM = { 0.62, 0.64, 0.70 }
+local FAINT = { 0.42, 0.44, 0.50 }
+local GOOD = { 0.35, 0.85, 0.50 }
+local WARN = { 1.00, 0.70, 0.25 }
+local BAD = { 1.00, 0.38, 0.38 }
+
+local function Tex(parent, layer, r, g, b, a, sub)
+    local t = parent:CreateTexture(nil, layer or "ARTWORK", nil, sub)
+    t:SetTexture(WHITE)
+    t:SetVertexColor(r or 1, g or 1, b or 1, a or 1)
+    return t
+end
+
+local function Text(parent, font, justify, r, g, b)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    fs:SetFontObject(font or fontSmall)
+    fs:SetJustifyH(justify or "LEFT")
+    fs:SetWordWrap(false)
+    fs:SetTextColor(r or 1, g or 1, b or 1)
+    return fs
+end
+
+-- 1px border drawn inside a frame, as four textures (recolourable).
+local function Border(f, r, g, b, a)
+    local e = {}
+    for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+                            { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+        local t = Tex(f, "BORDER", r, g, b, a)
+        t:SetPoint(spec[1])
+        t:SetPoint(spec[2])
+        if spec[3] then t:SetHeight(1) else t:SetWidth(1) end
+        e[i] = t
+    end
+    f.sqBorder = e
+    return e
+end
+
+local function BorderColor(f, r, g, b, a)
+    for _, t in ipairs(f.sqBorder or {}) do t:SetVertexColor(r, g, b, a) end
+end
+
+-- A soft shadow around a frame: four gradient strips fading outwards.
+local function Shadow(f, size)
+    size = size or 14
+    local dark, clear = CreateColor(0, 0, 0, 0.55), CreateColor(0, 0, 0, 0)
+    local function Strip(p1, p2, x1, y1, x2, y2, dir, from, to)
+        local t = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+        t:SetTexture(WHITE)
+        t:SetPoint(p1, f, p1, x1, y1)
+        t:SetPoint(p2, f, p2, x2, y2)
+        t:SetGradient(dir, from, to)
+    end
+    Strip("TOPLEFT", "BOTTOMLEFT", -size, 0, 0, 0, "HORIZONTAL", clear, dark)
+    Strip("TOPRIGHT", "BOTTOMRIGHT", 0, 0, size, 0, "HORIZONTAL", dark, clear)
+    Strip("TOPLEFT", "TOPRIGHT", 0, size, 0, 0, "VERTICAL", dark, clear)
+    Strip("BOTTOMLEFT", "BOTTOMRIGHT", 0, 0, 0, -size, "VERTICAL", clear, dark)
+end
+
+-- A pill-shaped clickable chip (filters, sort, tabs, buttons).
+local function Chip(parent, label, opts)
+    opts = opts or {}
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(opts.h or 24)
+    b.bg = Tex(b, "BACKGROUND", 1, 1, 1, 0.05)
+    b.bg:SetAllPoints()
+    Border(b, 1, 1, 1, 0.08)
+    b.hl = Tex(b, "HIGHLIGHT", 1, 1, 1, 0.06)
+    b.hl:SetAllPoints()
+    b.text = Text(b, opts.font or fontSmall, "CENTER", DIM[1], DIM[2], DIM[3])
+    b.text:SetPoint("CENTER", opts.icon and 7 or 0, 0)
+    if opts.icon then
+        b.icon = b:CreateTexture(nil, "OVERLAY")
+        b.icon:SetSize(12, 12)
+        b.icon:SetPoint("RIGHT", b.text, "LEFT", -5, 0)
+        b.icon:SetAtlas(opts.icon)
+    end
+    function b:SetLabel(t)
+        self.text:SetText(t)
+        if not opts.w then self:SetWidth(math.ceil(self.text:GetStringWidth()) + (opts.icon and 36 or 22)) end
+    end
+    function b:SetOn(on)
+        self.on = on
+        local r, g, bl = Accent()
+        if opts.primary or on then
+            self.bg:SetVertexColor(r, g, bl, opts.primary and 0.9 or 0.22)
+            BorderColor(self, r, g, bl, opts.primary and 1 or 0.55)
+            if opts.primary then self.text:SetTextColor(0.06, 0.06, 0.08) else self.text:SetTextColor(1, 1, 1) end
+        else
+            self.bg:SetVertexColor(1, 1, 1, 0.05)
+            BorderColor(self, 1, 1, 1, 0.08)
+            self.text:SetTextColor(DIM[1], DIM[2], DIM[3])
+        end
+    end
+    if opts.w then b:SetWidth(opts.w) end
+    b:SetLabel(label or "")
+    b:SetOn(false)
+    return b
+end
+
+local function Tip(owner, title, body, anchor)
+    owner:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, anchor or "ANCHOR_BOTTOM")
+        GameTooltip:SetText(title)
+        if body then GameTooltip:AddLine(body, 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    owner:SetScript("OnLeave", GameTooltip_Hide)
+end
+
+-- A stable soft colour per name, for avatars.
+local function NameColor(s)
+    local h = 0
+    for i = 1, #(s or "") do h = (h * 31 + s:byte(i)) % 360 end
+    local hue = h / 60
+    local c, x = 0.42, 0.42 * (1 - math.abs(hue % 2 - 1))
+    local r, g, b
+    if hue < 1 then r, g, b = c, x, 0 elseif hue < 2 then r, g, b = x, c, 0
+    elseif hue < 3 then r, g, b = 0, c, x elseif hue < 4 then r, g, b = 0, x, c
+    elseif hue < 5 then r, g, b = x, 0, c else r, g, b = c, 0, x end
+    return r + 0.22, g + 0.22, b + 0.22
+end
+
+local function LeftColor(secs)
+    if not secs or secs <= 0 then return FAINT end
+    if secs < 12 * 3600 then return BAD end
+    if secs < 48 * 3600 then return WARN end
+    return GOOD
+end
+
+local function PctOf(e)
+    if e and type(e.progress) == "number" and type(e.required) == "number" and e.required > 0 then
+        return math.min(1, e.progress / e.required), e.progress / e.required * 100
+    end
+    local p = e and e.pct or 0
+    return math.min(1, p / 100), p
+end
+
+-- ============================================================================
+-- Visit button states (secure; see the file header)
+-- ============================================================================
+
+local function StyleVisit(v, mode, label)
+    v.mode = mode
+    local r, g, b = Accent()
+    v.label:SetText(label)
+    if mode == "visit" or mode == "tour" then
+        v.bg:SetVertexColor(r, g, b, 0.9)
+        BorderColor(v, r, g, b, 1)
+        v.label:SetTextColor(0.06, 0.06, 0.08)
+        v:Enable()
+    elseif mode == "find" or mode == "gone" then
+        v.bg:SetVertexColor(1, 1, 1, 0.04)
+        BorderColor(v, r, g, b, 0.6)
+        v.label:SetTextColor(r, g, b)
+        v:Enable()
+    else
+        v.bg:SetVertexColor(1, 1, 1, 0.02)
+        BorderColor(v, 1, 1, 1, 0.06)
+        v.label:SetTextColor(FAINT[1], FAINT[2], FAINT[3])
+        v:Disable()
+    end
+end
 
 local function SetVisit(row, entry)
     local v = row.visit
@@ -477,103 +668,227 @@ local function SetVisit(row, entry)
         v:SetAttribute("house-neighborhood-guid", entry.guid)
         v:SetAttribute("house-guid", house.houseGUID)
         v:SetAttribute("house-plot-id", tostring(house.plotID))
-        v.mode = "visit"
         v.house = house
-        v.label:SetText("Visit")
-        v.label:SetTextColor(Accent())
-        v:Enable()
+        StyleVisit(v, "visit", "Visit")
+        return
+    end
+    v:SetAttribute("type", nil)
+    v.house = nil
+    if entry and entry.key then
+        StyleVisit(v, "find", "Find")
+    elseif entry and entry.public and Hood.InFinderList(entry.guid) == false then
+        StyleVisit(v, "gone", "Gone")
+    elseif entry and entry.public then
+        StyleVisit(v, "tour", Hood.TourBusy() and "..." or "Visit")
     else
-        v:SetAttribute("type", nil)
-        v.house = nil
-        if entry and entry.key then
-            v.mode = "find"
-            v.label:SetText("Find")
-            v.label:SetTextColor(C("text")[1], C("text")[2], C("text")[3])
-            v:Enable()
-        elseif entry and entry.public and Hood.InFinderList(entry.guid) == false then
-            -- Seen in an earlier house-finder list, not the latest one: the
-            -- finder only lets you visit what it offered last.
-            v.mode = "gone"
-            v.label:SetText("gone")
-            v.label:SetTextColor(C("textDim")[1], C("textDim")[2], C("textDim")[3])
-            v:Enable()
-        elseif entry and entry.public then
-            -- The house finder's own Visit: a free plot there (Hood.TourPublic).
-            v.mode = "tour"
-            v.label:SetText(Hood.TourBusy() and "..." or "Visit")
-            v.label:SetTextColor(Accent())
-            v:Enable()
+        StyleVisit(v, nil, "-")
+    end
+end
+
+-- ============================================================================
+-- Cards
+-- ============================================================================
+
+local MAX_TICKS = 5
+
+local function SetBar(row, frac, ticks, required)
+    local bar = row.bar
+    local w = bar:GetWidth()
+    if w <= 0 then w = 150 end
+    if frac > 0 then
+        bar.fill:SetWidth(math.max(2, w * frac))
+        bar.fill:Show()
+        bar.glow:Show()
+    else
+        bar.fill:Hide()
+        bar.glow:Hide()
+    end
+    local r, g, b = Accent()
+    if frac >= 1 then r, g, b = GOOD[1], GOOD[2], GOOD[3] end
+    bar.fill:SetGradient("HORIZONTAL", CreateColor(r * 0.55, g * 0.55, b * 0.55, 1), CreateColor(r, g, b, 1))
+    bar.glow:SetVertexColor(r, g, b, 0.9)
+    for i = 1, MAX_TICKS do
+        local t = bar.ticks[i]
+        local need = ticks and ticks[i]
+        if need and required and required > 0 and need < required then
+            t:ClearAllPoints()
+            t:SetPoint("CENTER", bar, "LEFT", w * need / required, 0)
+            local reached = frac * required >= need
+            t:SetVertexColor(reached and 1 or 0.55, reached and 1 or 0.57, reached and 1 or 0.62, reached and 0.95 or 0.7)
+            t:Show()
         else
-            v.mode = nil
-            v.label:SetText("-")
-            v.label:SetTextColor(C("textDim")[1], C("textDim")[2], C("textDim")[3])
-            v:Disable()
+            t:Hide()
         end
     end
+end
+
+local function SetPill(pill, text, color)
+    if not text or text == "" then pill:Hide() return end
+    pill.text:SetText(text)
+    pill.text:SetTextColor(color[1], color[2], color[3])
+    pill.bg:SetVertexColor(color[1], color[2], color[3], 0.13)
+    BorderColor(pill, color[1], color[2], color[3], 0.35)
+    pill:SetWidth(math.ceil(pill.text:GetStringWidth()) + 16)
+    pill:Show()
+end
+
+local function SetAvatar(row, name, iconTexture, iconAtlas)
+    local a = row.avatar
+    if iconTexture or iconAtlas then
+        a.circle:Hide()
+        a.letter:SetText("")
+        if iconAtlas then a.icon:SetAtlas(iconAtlas) else a.icon:SetTexture(iconTexture) end
+        a.icon:Show()
+        a.frame:Show()
+        return
+    end
+    a.icon:Hide()
+    a.frame:Hide()
+    local r, g, b = NameColor(name or "?")
+    a.circle:SetVertexColor(r, g, b, 1)
+    a.circle:Show()
+    local first = (name or "?"):match("^[%z\1-\127\194-\244][\128-\191]*") or "?"
+    a.letter:SetText(first:upper())
 end
 
 local function DrawRow(row, entry)
     row.entry = entry
     local e = entry.e
-    row.who:SetText((entry.fav and "|A:auctionhouse-icon-favorite:12:12|a " or "") .. (entry.who or "?"))
-    row.hood:SetText(entry.hoodName or "?")
+    local r, g, b = Accent()
+    SetAvatar(row, entry.who)
+    row.avatar.star:SetShown(entry.fav and true or false)
+    row.line1:SetText(entry.who or "?")
+    row.line2:SetText(entry.hoodName or "Unknown neighbourhood")
+    row.read:SetText(e and e.checked and ("read " .. Hood.Ago(e.checked)) or "")
+    local running = e and not e.empty and e.title
     if not e then
-        row.title:SetText("|cff888888not read yet|r")
-        row.bar:Hide()
-        row.left:SetText("")
-    elseif e.empty then
-        row.title:SetText("|cff888888no endeavour|r")
-        row.bar:Hide()
-        row.left:SetText("")
+        row.title:SetText("Not read yet")
+        row.title:SetTextColor(FAINT[1], FAINT[2], FAINT[3])
+        row.sub:SetText("Scan to read its endeavour")
+        row.bar:Hide(); row.pct:SetText(""); row.pill:Hide()
+    elseif not running then
+        row.title:SetText("No endeavour running")
+        row.title:SetTextColor(FAINT[1], FAINT[2], FAINT[3])
+        row.sub:SetText("")
+        row.bar:Hide(); row.pct:SetText(""); row.pill:Hide()
     else
-        row.title:SetText(e.title or "?")
-        row.bar:SetValue(math.min(100, e.pct or 0))
-        row.bar.text:SetText((e.pct or "?") .. "%")
+        row.title:SetText(e.title)
+        row.title:SetTextColor(1, 1, 1)
+        local decor = 0
+        local ticks, seenNeed = {}, {}
+        for _, rw in ipairs(e.rewards or {}) do
+            if rw.decorID then decor = decor + 1 end
+            if rw.need and not seenNeed[rw.need] and #ticks < MAX_TICKS then
+                seenNeed[rw.need] = true
+                ticks[#ticks + 1] = rw.need
+            end
+        end
+        table.sort(ticks)
+        local bits = {}
+        if decor > 0 then bits[#bits + 1] = string.format("|A:house-decor-budget-icon:12:12|a %d decor", decor) end
+        if e.mine then bits[#bits + 1] = string.format("|cff59d980you +%s|r", tostring(math.floor(e.mine))) end
+        row.sub:SetText(table.concat(bits, "   "))
+        local frac, pct = PctOf(e)
         row.bar:Show()
-        local left = e.endsAt and Clock(e.endsAt - time())
-        row.left:SetText(left or (e.endsAt and "|cffff6060ended|r" or ""))
+        SetBar(row, frac, ticks, e.required)
+        row.pct:SetText(frac >= 1 and "|cff59d980Complete|r" or string.format("%.1f%%", pct))
+        local secs = e.endsAt and (e.endsAt - time())
+        local left = secs and secs > 0 and Clock(secs)
+        SetPill(row.pill, left or (e.endsAt and "Ended" or ""), LeftColor(secs))
     end
-    row.checked:SetText(e and e.checked and Hood.Ago(e.checked) or "")
-    row.decor:SetShown(HasDecor(e))
-    row.star:Hide()
+    -- Left accent stripe: running endeavours glow in the accent.
+    if running then row.stripe:SetVertexColor(r, g, b, 0.9) else row.stripe:SetVertexColor(1, 1, 1, 0.08) end
     SetVisit(row, entry)
     row:Show()
 end
 
 local function DrawDecorRow(row, d)
     row.entry = d
-    row.who:SetText(d.name or "?")
+    local r, g, b = Accent()
+    local _, info = Hood.Decor.Owned(d.decorID)
+    local iconTexture, iconAtlas = info and info.iconTexture, info and info.iconAtlas
+    if not (iconTexture or iconAtlas) then iconAtlas = "house-decor-budget-icon" end
+    SetAvatar(row, d.name, iconTexture, iconAtlas)
+    row.avatar.star:SetShown(d.wish and true or false)   -- wishlist
+    row.line1:SetText(d.name or "?")
     if d.owned == nil then
-        row.hood:SetText("|cff888888?|r")
+        row.line2:SetText("")
     elseif d.owned > 0 then
-        row.hood:SetText("|cff66dd66" .. d.owned .. "|r")
+        row.line2:SetText(string.format("|cff59d980Owned %d|r", d.owned))
     else
-        row.hood:SetText("|cffff6666none|r")
+        row.line2:SetText("|cffff6262Not owned|r")
     end
+    row.read:SetText("")
     local s = d.sources[1]
-    local more = #d.sources > 1 and string.format(" |cff888888+%d|r", #d.sources - 1) or ""
+    local more = #d.sources > 1 and string.format("  |cff8a8f9a+%d more|r", #d.sources - 1) or ""
     if s and s.kind == "reward" then
-        row.title:SetText((s.title or "?") .. more)
+        row.title:SetText("Reward: " .. (s.title or "?"))
+        row.sub:SetText((s.need and ("at " .. s.need) or "") .. more)
     elseif s then
-        row.title:SetText("|cff66ccff" .. (s.vendor or "Vendor") .. "|r" .. more)
+        row.title:SetText(s.vendor or "Vendor")
+        local during = s.during
+        if not during then
+            for id in pairs(s.initiatives or {}) do during = Hood.Decor.InitiativeTitle(id); break end
+        end
+        local when = s.always and "Always there" or (during and ("During " .. during)) or ""
+        row.sub:SetText(when .. more)
     elseif d.catalog and d.catalog.lines[1] then
-        -- Catalog-only decor: the game's first source line, e.g. "Vendor: Ribbit".
         local l = d.catalog.lines[1]
-        row.title:SetText("|cff999999" .. (l.label and (l.label .. ": ") or "") .. (l.value or "") .. "|r")
+        row.title:SetText(l.value or "")
+        row.sub:SetText(l.label or "")
     else
-        row.title:SetText("")
+        row.title:SetText("Source unknown")
+        row.sub:SetText("")
     end
+    row.title:SetTextColor(1, 1, 1)
     row.bar:Hide()
-    row.left:SetText(#d.where > 0 and tostring(#d.where) or (d.always and "always" or "|cff888888-|r"))
-    row.checked:SetText("")
-    row.decor:Hide()
-    row.star:SetShown(d.wish)
+    row.pct:SetText("")
+    if #d.where > 0 then
+        SetPill(row.pill, string.format("%d place%s now", #d.where, #d.where == 1 and "" or "s"), GOOD)
+    elseif d.always then
+        SetPill(row.pill, "Always", { r, g, b })
+    else
+        row.pill:Hide()
+    end
+    if #d.where > 0 or d.fromEndeavour then row.stripe:SetVertexColor(r, g, b, 0.9) else row.stripe:SetVertexColor(1, 1, 1, 0.08) end
     SetVisit(row, d.where[1])
     row:Show()
 end
 
 local function Pages()
     return math.max(0, #list - ROWS)
+end
+
+-- Header numbers, across every neighbourhood we know.
+local function Stats()
+    local db = Hood.DB()
+    local known, running, soon = 0, 0, 0
+    if not db then return 0, 0, 0 end
+    local now = time()
+    for guid in pairs(db.hoods) do
+        known = known + 1
+        local e = db.endeavours[guid]
+        if e and not e.empty and e.title and (not e.endsAt or e.endsAt > now) then
+            running = running + 1
+            if e.endsAt and e.endsAt - now < 24 * 3600 then soon = soon + 1 end
+        end
+    end
+    return known, running, soon
+end
+
+local function TabCounts()
+    local db = Hood.DB()
+    local c = { friends = 0, guild = 0, public = 0, mine = 0 }
+    if not db then return c end
+    local byKind = { bnet = "friends", guild = "guild", me = "mine" }
+    for _, p in pairs(db.people) do
+        local t = byKind[p.kind]
+        if t then for _ in pairs(p.hoods or {}) do c[t] = c[t] + 1 end end
+    end
+    for guid, h in pairs(db.hoods) do
+        if h.public and Hood.InFinderList(guid) ~= false then c.public = c.public + 1 end
+    end
+    return c
 end
 
 function Draw()
@@ -591,169 +906,208 @@ function Draw()
             rows[i]:Hide()
         end
     end
-    local mode = decorTab and "decor" or "people"
-    for key, fs in pairs(frame.heads) do fs:SetText(HEADINGS[mode][key] or "") end
-    local f = FILTERS[mode]
-    frame.onlyActive.text:SetText(f[1].label)
-    frame.onlyDecor.text:SetText(f[2].label)
-    frame.onlyActive:SetChecked(u[f[1].flag])
-    frame.onlyDecor:SetChecked(u[f[2].flag])
-    frame.onlyThird:SetShown(f[3] ~= nil)
-    frame.onlyThird.text:SetShown(f[3] ~= nil)
-    if f[3] then
-        frame.onlyThird.text:SetText(f[3].label)
-        frame.onlyThird:SetChecked(u[f[3].flag])
+    -- Filter chips, relabelled per tab.
+    local f = FILTERS[decorTab and "decor" or "people"]
+    for n, chip in ipairs(frame.filters) do
+        local spec = f[n]
+        chip:SetShown(spec ~= nil)
+        if spec then
+            chip:SetLabel(spec.label)
+            chip:SetOn(u[spec.flag] and true or false)
+        end
     end
     -- The whole catalog is read the first time the Decor tab is shown.
     if decorTab and Hood.Decor and Hood.Decor.CatalogState() == "none" then Hood.Decor.LoadCatalog() end
     local sorts, current = decorTab and DECOR_SORTS or SORTS, decorTab and (u.decorSort or "name") or u.sort
     for _, s in ipairs(sorts) do
-        if s.key == current then frame.sort:SetText("Sort: " .. s.label) end
+        if s.key == current then frame.sort:SetLabel("Sort: " .. s.label) end
     end
+    -- Tabs, with counts.
+    local counts = TabCounts()
     for _, tab in ipairs(frame.tabs) do
         local on = tab.key == u.tab
-        if on then tab.text:SetTextColor(Accent()) else
-            tab.text:SetTextColor(C("textDim")[1], C("textDim")[2], C("textDim")[3])
-        end
-        tab.line:SetShown(on)
+        local n = counts[tab.key]
+        tab:SetLabel(tab.base .. (n and n > 0 and ("  |cff8a8f9a" .. n .. "|r") or ""))
+        tab:SetOn(on)
     end
+    frame.LayoutTabs()
+    -- Header stats.
+    local known, running, soon = Stats()
+    frame.stats[1].num:SetText(known)
+    frame.stats[2].num:SetText(running)
+    frame.stats[3].num:SetText(soon)
+    frame.stats[3].num:SetTextColor(soon > 0 and WARN[1] or 1, soon > 0 and WARN[2] or 1, soon > 0 and WARN[3] or 1)
+    -- Empty state.
     if #list == 0 then
         local db = Hood.DB()
         local anyone = db and next(db.hoods)
-        local text = Hood.Busy() and "Looking..." or anyone and "Nothing matches on this tab."
-            or "Nothing known yet. Press Scan All."
-        if decorTab and Hood.Decor and Hood.Decor.CatalogState() == "loading" then
-            text = "Reading the housing catalog..."
-        elseif decorTab and not Hood.Busy() then
-            text = "No decor matches."
+        local head, body = "Nothing here yet", "Press Scan All to find your friends' and guild's neighbourhoods."
+        if Hood.Busy() then
+            head, body = "Looking...", "Asking around. This fills in as answers arrive."
+        elseif decorTab and Hood.Decor and Hood.Decor.CatalogState() == "loading" then
+            head, body = "Reading the housing catalog...", "Every decor in the game, a moment."
+        elseif decorTab then
+            head, body = "No decor matches", "Try clearing the search or a filter."
+        elseif anyone then
+            head, body = "Nothing matches on this tab", "Try clearing the search or a filter, or scan this tab."
         end
-        frame.empty:SetText(text)
+        frame.empty.head:SetText(head)
+        frame.empty.body:SetText(body)
         frame.empty:Show()
     else
         frame.empty:Hide()
     end
-    frame.count:SetText(#list == 0 and "" or string.format("%d-%d of %d", offset + 1,
-        math.min(offset + ROWS, #list), #list))
+    -- Scroll thumb.
+    local total = #list
+    if total > ROWS then
+        local track = frame.track
+        local h = track:GetHeight()
+        local th = math.max(24, h * ROWS / total)
+        frame.thumb:SetHeight(th)
+        frame.thumb:ClearAllPoints()
+        frame.thumb:SetPoint("TOP", track, "TOP", 0, -(h - th) * offset / (total - ROWS))
+        track:Show()
+        frame.thumb:Show()
+    else
+        frame.track:Hide()
+        frame.thumb:Hide()
+    end
+    frame.count:SetText(total == 0 and "" or string.format("%d-%d of %d", offset + 1, math.min(offset + ROWS, total), total))
     frame.stop:SetShown(Hood.Busy())
+    frame.subtitle:SetText(decorTab and "Every decor in the game, and where an endeavour offers it"
+        or "Endeavours running in your friends', guild and public neighbourhoods")
 end
 
 -- Status line and visit cooldown: cheap, ticked while the window is open.
 local function Tick()
     if not frame then return end
     local status = Hood.Status()
-    local cd = Hood.VisitCooldownLeft()
-    local cdText = cd > 0 and ("Visit cooldown: " .. (Clock(cd) or "")) or "Visit: ready"
     if not status and Hood.Decor and Hood.Decor.CatalogState() == "loading" then
         status = "Reading the housing catalog..."
     end
-    frame.status:SetText(status or "")
-    frame.cooldown:SetText(cdText)
+    frame.status:SetText(status or (Hood.Busy() and "Working..." or "Ready"))
+    frame.dots:SetShown(status ~= nil or Hood.Busy())
+    local cd = Hood.VisitCooldownLeft()
+    if cd > 0 then
+        frame.cdDot:SetVertexColor(WARN[1], WARN[2], WARN[3])
+        frame.cooldown:SetText("Visit cooldown " .. (Clock(cd) or ""))
+    else
+        frame.cdDot:SetVertexColor(GOOD[1], GOOD[2], GOOD[3])
+        frame.cooldown:SetText("Visit ready")
+    end
 end
 
 -- ============================================================================
 -- Building
 -- ============================================================================
 
-local function Text(parent, template, justify)
-    local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
-    fs:SetJustifyH(justify or "LEFT")
-    fs:SetWordWrap(false)
-    return fs
-end
-
-local function Backdrop(f, bg, border)
-    ns.ApplySQBackdrop(f, bg, border)
-end
-
-local function Check(parent, label, onClick)
-    local b = CreateFrame("CheckButton", nil, parent, "BackdropTemplate")
-    b:SetSize(14, 14)
-    Backdrop(b, C("control"), C("border"))
-    local tick = b:CreateTexture(nil, "OVERLAY")
-    tick:SetPoint("TOPLEFT", 3, -3)
-    tick:SetPoint("BOTTOMRIGHT", -3, 3)
-    tick:SetColorTexture(Accent())
-    b:SetCheckedTexture(tick)
-    b.text = Text(parent, "GameFontHighlightSmall")
-    b.text:SetPoint("LEFT", b, "RIGHT", 6, 0)
-    b.text:SetText(label)
-    b:SetScript("OnClick", function(self) onClick(self:GetChecked() and true or nil) end)
-    return b
-end
-
-local function FlatButton(parent, label, w, h)
-    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    b:SetSize(w, h or 20)
-    Backdrop(b, C("control"), C("border"))
-    b.text = Text(b, "GameFontHighlightSmall", "CENTER")
-    b.text:SetPoint("CENTER")
-    b.text:SetText(label)
-    b.SetText = function(self, t) self.text:SetText(t) end
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.08)
-    return b
-end
-
-local COLS = {   -- x, width
-    who = { 10, 120 }, hood = { 136, 140 }, title = { 282, 168 }, bar = { 456, 86 },
-    left = { 550, 74 }, checked = { 628, 52 }, visit = { 688, 56 },
-}
-
 local function NewRow(i)
     local row = CreateFrame("Button", nil, frame.list)
     row:SetHeight(ROW_H)
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * (ROW_H + 2))
-    row:SetPoint("TOPRIGHT", 0, -(i - 1) * (ROW_H + 2))
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * (ROW_H + CARD_GAP))
+    row:SetPoint("TOPRIGHT", -10, -(i - 1) * (ROW_H + CARD_GAP))
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    local bg = row:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.03 or 0.05)
-    local hl = row:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.08)
+    row.bg = Tex(row, "BACKGROUND", 1, 1, 1, 0.035)
+    row.bg:SetAllPoints()
+    Border(row, 1, 1, 1, 0.06)
+    row.stripe = Tex(row, "ARTWORK", 1, 1, 1, 0.1)
+    row.stripe:SetPoint("TOPLEFT", 1, -1)
+    row.stripe:SetPoint("BOTTOMLEFT", 1, 1)
+    row.stripe:SetWidth(3)
 
-    local function Col(key, template, justify)
-        local fs = Text(row, template, justify)
-        fs:SetPoint("LEFT", row, "LEFT", COLS[key][1], 0)
-        fs:SetWidth(COLS[key][2])
-        return fs
+    -- Avatar: a coloured circle with the initial, or the decor's own icon.
+    local a = {}
+    a.circle = row:CreateTexture(nil, "ARTWORK")
+    a.circle:SetTexture(WHITE)
+    a.circle:SetSize(30, 30)
+    a.circle:SetPoint("LEFT", 14, 0)
+    local mask = row:CreateMaskTexture()
+    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(a.circle)
+    a.circle:AddMaskTexture(mask)
+    a.letter = Text(row, fontName, "CENTER", 0.08, 0.08, 0.1)
+    a.letter:SetShadowOffset(0, 0)
+    a.letter:SetPoint("CENTER", a.circle, "CENTER", 0, 0)
+    a.icon = row:CreateTexture(nil, "ARTWORK")
+    a.icon:SetSize(30, 30)
+    a.icon:SetPoint("LEFT", 14, 0)
+    a.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    a.frame = CreateFrame("Frame", nil, row)
+    a.frame:SetPoint("TOPLEFT", a.icon, -1, 1)
+    a.frame:SetPoint("BOTTOMRIGHT", a.icon, 1, -1)
+    Border(a.frame, 1, 1, 1, 0.15)
+    a.star = row:CreateTexture(nil, "OVERLAY")
+    a.star:SetSize(14, 14)
+    a.star:SetPoint("CENTER", a.circle, "TOPRIGHT", -2, -2)
+    a.star:SetAtlas("auctionhouse-icon-favorite")
+    a.star:Hide()
+    row.avatar = a
+
+    -- Who / where.
+    row.line1 = Text(row, fontName)
+    row.line1:SetPoint("TOPLEFT", 54, -8)
+    row.line1:SetWidth(170)
+    row.line2 = Text(row, fontSmall, "LEFT", DIM[1], DIM[2], DIM[3])
+    row.line2:SetPoint("TOPLEFT", row.line1, "BOTTOMLEFT", 0, -3)
+    row.line2:SetWidth(170)
+
+    -- Endeavour.
+    row.title = Text(row, fontName)
+    row.title:SetPoint("TOPLEFT", 236, -8)
+    row.title:SetWidth(230)
+    row.sub = Text(row, fontSmall, "LEFT", DIM[1], DIM[2], DIM[3])
+    row.sub:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -3)
+    row.sub:SetWidth(230)
+
+    -- Progress: a slim track, a gradient fill, a bright leading edge and
+    -- ticks at each milestone.
+    local bar = CreateFrame("Frame", nil, row)
+    bar:SetSize(150, 6)
+    bar:SetPoint("LEFT", 480, -6)
+    bar.track = Tex(bar, "BACKGROUND", 1, 1, 1, 0.07)
+    bar.track:SetAllPoints()
+    bar.fill = bar:CreateTexture(nil, "ARTWORK")
+    bar.fill:SetTexture(WHITE)
+    bar.fill:SetPoint("TOPLEFT")
+    bar.fill:SetPoint("BOTTOMLEFT")
+    bar.glow = Tex(bar, "OVERLAY", 1, 1, 1, 0.9)
+    bar.glow:SetSize(2, 10)
+    bar.glow:SetPoint("CENTER", bar.fill, "RIGHT", 0, 0)
+    bar.ticks = {}
+    for t = 1, MAX_TICKS do
+        local tick = Tex(bar, "OVERLAY", 1, 1, 1, 0.7)
+        tick:SetSize(2, 10)
+        tick:Hide()
+        bar.ticks[t] = tick
     end
-    row.who = Col("who", "GameFontHighlight")
-    row.hood = Col("hood")
-    row.title = Col("title", "GameFontNormalSmall")
-    row.left = Col("left")
-    row.checked = Col("checked", "GameFontDisableSmall")
-
-    row.decor = row:CreateTexture(nil, "OVERLAY")
-    row.decor:SetSize(14, 14)
-    row.decor:SetPoint("RIGHT", row, "LEFT", COLS.bar[1] - 2, 0)
-    row.decor:SetAtlas("house-decor-budget-icon")   -- Blizzard's decor icon (house editor)
-
-    -- Wishlist star (Decor tab), in the "Wish" column.
-    row.star = row:CreateTexture(nil, "OVERLAY")
-    row.star:SetSize(16, 16)
-    row.star:SetPoint("LEFT", row, "LEFT", COLS.checked[1] + 6, 0)
-    row.star:SetAtlas("auctionhouse-icon-favorite")
-    row.star:Hide()
-
-    local bar = CreateFrame("StatusBar", nil, row, "BackdropTemplate")
-    bar:SetSize(COLS.bar[2], 14)
-    bar:SetPoint("LEFT", row, "LEFT", COLS.bar[1], 0)
-    bar:SetStatusBarTexture(WHITE)
-    bar:SetStatusBarColor(Accent())
-    bar:SetMinMaxValues(0, 100)
-    Backdrop(bar, C("control"), C("border"))
-    bar.text = Text(bar, "GameFontHighlightSmall", "CENTER")
-    bar.text:SetPoint("CENTER")
     row.bar = bar
+    row.pct = Text(row, fontSmall, "LEFT", 0.92, 0.92, 0.95)
+    row.pct:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", 0, 5)
+
+    -- Time-left pill (or "N places now" on decor).
+    local pill = CreateFrame("Frame", nil, row)
+    pill:SetHeight(20)
+    pill:SetPoint("LEFT", 646, 6)
+    pill.bg = Tex(pill, "BACKGROUND", 1, 1, 1, 0.1)
+    pill.bg:SetAllPoints()
+    Border(pill, 1, 1, 1, 0.2)
+    pill.text = Text(pill, fontTiny, "CENTER")
+    pill.text:SetPoint("CENTER")
+    pill:Hide()
+    row.pill = pill
+    row.read = Text(row, fontTiny, "LEFT", FAINT[1], FAINT[2], FAINT[3])
+    row.read:SetPoint("TOPLEFT", pill, "BOTTOMLEFT", 1, -3)
 
     -- The secure visit button (see the file header).
-    local v = CreateFrame("Button", nil, row, "SecureActionButtonTemplate, BackdropTemplate")
-    v:SetSize(COLS.visit[2], 20)
-    v:SetPoint("LEFT", row, "LEFT", COLS.visit[1], 0)
-    Backdrop(v, C("control"), C("border"))
-    v.label = Text(v, "GameFontHighlightSmall", "CENTER")
+    local v = CreateFrame("Button", nil, row, "SecureActionButtonTemplate")
+    v:SetSize(64, 26)
+    v:SetPoint("RIGHT", -10, 0)
+    v.bg = Tex(v, "BACKGROUND", 1, 1, 1, 0.05)
+    v.bg:SetAllPoints()
+    Border(v, 1, 1, 1, 0.1)
+    local vhl = Tex(v, "HIGHLIGHT", 1, 1, 1, 0.12)
+    vhl:SetAllPoints()
+    v.label = Text(v, fontSmall, "CENTER")
     v.label:SetPoint("CENTER")
     v:RegisterForClicks("AnyUp", "AnyDown")
     v:HookScript("OnClick", function(self, _, down)
@@ -787,8 +1141,7 @@ local function NewRow(i)
             if cd > 0 then GameTooltip:AddLine("On cooldown: " .. (Clock(cd) or ""), 1, 0.4, 0.4) end
         elseif self.mode == "gone" then
             GameTooltip:SetText("Not in the house finder's list now")
-            GameTooltip:AddLine("The house finder offers a different set of neighbourhoods each time it is asked, and only lets you visit the ones it offered last. This one was in an earlier set.", 1, 1, 1, true)
-            GameTooltip:AddLine("Scan this tab for a fresh set. Neighbourhoods missing from it for 3 days are dropped.", 0.6, 0.6, 0.6, true)
+            GameTooltip:AddLine("The house finder offers a different set of neighbourhoods each time it is asked, and only lets you visit the ones it offered last.", 1, 1, 1, true)
         else
             GameTooltip:SetText("No house known here")
             GameTooltip:AddLine("Public neighbourhoods can be visited through Blizzard's house finder, or through a friend who lives there.", 1, 1, 1, true)
@@ -798,10 +1151,18 @@ local function NewRow(i)
     v:HookScript("OnLeave", GameTooltip_Hide)
     row.visit = v
 
+    -- Hover: lift the card and light its border in the accent.
     row:SetScript("OnEnter", function(self)
+        local r, g, b = Accent()
+        self.bg:SetVertexColor(1, 1, 1, 0.07)
+        BorderColor(self, r, g, b, 0.45)
         if self.entry and self.entry.decorID then DecorTooltip(self) else RowTooltip(self) end
     end)
-    row:SetScript("OnLeave", GameTooltip_Hide)
+    row:SetScript("OnLeave", function(self)
+        self.bg:SetVertexColor(1, 1, 1, 0.035)
+        BorderColor(self, 1, 1, 1, 0.06)
+        GameTooltip_Hide()
+    end)
     row:SetScript("OnClick", function(self, mouse)
         if mouse == "RightButton" then
             RowMenu(self)
@@ -823,7 +1184,8 @@ end
 
 local function Build()
     if frame then return end
-    frame = CreateFrame("Frame", "SquizzumablesNeighbourhoods", UIParent, "BackdropTemplate")
+    local r, g, b = Accent()
+    frame = CreateFrame("Frame", "SquizzumablesNeighbourhoods", UIParent)
     frame:SetSize(W, H)
     frame:SetFrameStrata("HIGH")
     frame:SetClampedToScreen(true)
@@ -832,7 +1194,6 @@ local function Build()
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
     frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); SavePoint() end)
-    Backdrop(frame, C("bg"), C("border"))
     local u = UI()
     if u.point then
         frame:SetPoint(u.point[1], UIParent, u.point[2], u.point[3], u.point[4])
@@ -842,32 +1203,91 @@ local function Build()
     frame:Hide()
     tinsert(UISpecialFrames, "SquizzumablesNeighbourhoods")
 
-    local title = Text(frame, "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 12, -10)
+    -- Body: a deep base, a faint vertical sheen, a hairline border, a shadow.
+    local base = Tex(frame, "BACKGROUND", 0.055, 0.058, 0.07, 0.97, -7)
+    base:SetAllPoints()
+    local sheen = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
+    sheen:SetTexture(WHITE)
+    sheen:SetAllPoints()
+    sheen:SetGradient("VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 0.025))
+    Border(frame, 1, 1, 1, 0.09)
+    Shadow(frame, 16)
+
+    -- Header band: the accent washing in from the top left.
+    local band = frame:CreateTexture(nil, "BACKGROUND", nil, -5)
+    band:SetTexture(WHITE)
+    band:SetPoint("TOPLEFT", 1, -1)
+    band:SetPoint("TOPRIGHT", -1, -1)
+    band:SetHeight(64)
+    band:SetGradient("VERTICAL", CreateColor(r, g, b, 0), CreateColor(r, g, b, 0.16))
+    local band2 = frame:CreateTexture(nil, "BACKGROUND", nil, -4)
+    band2:SetTexture(WHITE)
+    band2:SetPoint("TOPLEFT", 1, -1)
+    band2:SetSize(W * 0.55, 64)
+    band2:SetGradient("HORIZONTAL", CreateColor(r, g, b, 0.12), CreateColor(r, g, b, 0))
+    local hair = frame:CreateTexture(nil, "ARTWORK")
+    hair:SetTexture(WHITE)
+    hair:SetPoint("TOPLEFT", 1, -65)
+    hair:SetPoint("TOPRIGHT", -1, -65)
+    hair:SetHeight(1)
+    hair:SetGradient("HORIZONTAL", CreateColor(r, g, b, 0.9), CreateColor(r, g, b, 0))
+
+    local logo = frame:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(30, 30)
+    logo:SetPoint("TOPLEFT", 18, -17)
+    logo:SetAtlas("house-decor-budget-icon")
+    logo:SetVertexColor(r, g, b)
+    local title = Text(frame, fontTitle)
+    title:SetPoint("TOPLEFT", 58, -15)
     title:SetText("Neighbourhood Endeavours")
-    title:SetTextColor(Accent())
+    frame.subtitle = Text(frame, fontSmall, "LEFT", DIM[1], DIM[2], DIM[3])
+    frame.subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
 
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -2, -2)
+    -- Stats, right of the title.
+    frame.stats = {}
+    local statSpecs = { { "Neighbourhoods" }, { "Running now" }, { "End within a day" } }
+    local prev
+    for i = #statSpecs, 1, -1 do
+        local s = CreateFrame("Frame", nil, frame)
+        s:SetSize(104, 40)
+        if prev then s:SetPoint("RIGHT", prev, "LEFT", -6, 0) else s:SetPoint("TOPRIGHT", -46, -12) end
+        s.bg = Tex(s, "BACKGROUND", 1, 1, 1, 0.04)
+        s.bg:SetAllPoints()
+        Border(s, 1, 1, 1, 0.07)
+        s.num = Text(s, fontStat, "LEFT")
+        s.num:SetPoint("TOPLEFT", 10, -4)
+        s.label = Text(s, fontTiny, "LEFT", DIM[1], DIM[2], DIM[3])
+        s.label:SetPoint("BOTTOMLEFT", 10, 5)
+        s.label:SetText(statSpecs[i][1])
+        frame.stats[i] = s
+        prev = s
+    end
 
-    -- Tabs
+    -- Close: a drawn X.
+    local close = CreateFrame("Button", nil, frame)
+    close:SetSize(26, 26)
+    close:SetPoint("TOPRIGHT", -10, -10)
+    local x1 = Tex(close, "ARTWORK", DIM[1], DIM[2], DIM[3], 1)
+    x1:SetSize(14, 2); x1:SetPoint("CENTER"); x1:SetRotation(math.rad(45))
+    local x2 = Tex(close, "ARTWORK", DIM[1], DIM[2], DIM[3], 1)
+    x2:SetSize(14, 2); x2:SetPoint("CENTER"); x2:SetRotation(math.rad(-45))
+    local chl = Tex(close, "HIGHLIGHT", 1, 1, 1, 0.08)
+    chl:SetAllPoints()
+    close:SetScript("OnEnter", function() x1:SetVertexColor(1, 1, 1); x2:SetVertexColor(1, 1, 1) end)
+    close:SetScript("OnLeave", function() x1:SetVertexColor(DIM[1], DIM[2], DIM[3]); x2:SetVertexColor(DIM[1], DIM[2], DIM[3]) end)
+    close:SetScript("OnClick", function() if not InCombatLockdown() then frame:Hide() end end)
+
+    -- Tabs: a segmented control.
+    local seg = CreateFrame("Frame", nil, frame)
+    seg:SetPoint("TOPLEFT", 16, -78)
+    seg:SetHeight(30)
+    seg.bg = Tex(seg, "BACKGROUND", 0, 0, 0, 0.35)
+    seg.bg:SetAllPoints()
+    Border(seg, 1, 1, 1, 0.06)
     frame.tabs = {}
     for i, t in ipairs(TABS) do
-        local tab = CreateFrame("Button", nil, frame)
-        tab:SetSize(80, 22)
-        tab:SetPoint("TOPLEFT", 10 + (i - 1) * 84, -36)
-        tab.key = t.key
-        tab.text = Text(tab, "GameFontNormal", "CENTER")
-        tab.text:SetPoint("CENTER")
-        tab.text:SetText(t.label)
-        tab.line = tab:CreateTexture(nil, "OVERLAY")
-        tab.line:SetHeight(2)
-        tab.line:SetPoint("BOTTOMLEFT")
-        tab.line:SetPoint("BOTTOMRIGHT")
-        tab.line:SetColorTexture(Accent())
-        local hl = tab:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.06)
+        local tab = Chip(seg, t.label, { h = 24, font = fontName })
+        tab.key, tab.base = t.key, t.label
         tab:SetScript("OnClick", function()
             UI().tab = t.key
             offset = 0
@@ -876,60 +1296,80 @@ local function Build()
         end)
         frame.tabs[i] = tab
     end
+    function frame.LayoutTabs()
+        local x = 3
+        for _, tab in ipairs(frame.tabs) do
+            tab:ClearAllPoints()
+            tab:SetPoint("LEFT", seg, "LEFT", x, 0)
+            x = x + tab:GetWidth() + 3
+        end
+        seg:SetWidth(x)
+    end
 
-    -- Scan buttons
-    local scanAll = FlatButton(frame, "Scan All", 80, 22)
-    scanAll:SetPoint("TOPRIGHT", -36, -36)
+    -- Scan buttons.
+    local scanAll = Chip(frame, "Scan All", { primary = true, h = 28, font = fontName })
+    scanAll:SetPoint("TOPRIGHT", -16, -79)
     scanAll:SetScript("OnClick", function() Hood.Scan("all") end)
-    scanAll:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText("Scan All")
-        GameTooltip:AddLine("Your houses, the house finder, every Battle.net friend and guild member, then every endeavour. A big friends list takes a minute or two.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    scanAll:SetScript("OnLeave", GameTooltip_Hide)
-    local scanTab = FlatButton(frame, "Scan Tab", 80, 22)
+    Tip(scanAll, "Scan All", "Your houses, the house finder, every Battle.net friend and guild member, then every endeavour. A big friends list takes a minute or two.")
+    local scanTab = Chip(frame, "Scan Tab", { h = 28, font = fontName })
     scanTab:SetPoint("RIGHT", scanAll, "LEFT", -6, 0)
     scanTab:SetScript("OnClick", function()
         for _, t in ipairs(TABS) do if t.key == UI().tab then Hood.Scan(t.scan) end end
     end)
-    frame.stop = FlatButton(frame, "Stop", 50, 22)
+    Tip(scanTab, "Scan this tab", "Only this tab's people or neighbourhoods, then their endeavours.")
+    frame.stop = Chip(frame, "Stop", { h = 28, font = fontName })
     frame.stop:SetPoint("RIGHT", scanTab, "LEFT", -6, 0)
     frame.stop:SetScript("OnClick", function() Hood.Stop() end)
 
-    -- Filters
-    local box = ns.CreateSQEditBox(frame, 210, 20)
-    box:SetPoint("TOPLEFT", 14, -68)
-    local hint = Text(box, "GameFontDisableSmall")
-    hint:SetPoint("LEFT", 6, 0)
-    hint:SetText("Search names, endeavours or decor")
-    box:HookScript("OnTextChanged", function(self)
+    -- Search.
+    local sb = CreateFrame("EditBox", nil, frame)
+    sb:SetSize(250, 26)
+    sb:SetPoint("TOPLEFT", 16, -116)
+    sb:SetAutoFocus(false)
+    sb:SetFontObject(fontSmall)
+    sb:SetTextInsets(26, 8, 0, 0)
+    sb.bg = Tex(sb, "BACKGROUND", 0, 0, 0, 0.35)
+    sb.bg:SetAllPoints()
+    Border(sb, 1, 1, 1, 0.08)
+    local mag = sb:CreateTexture(nil, "OVERLAY")
+    mag:SetSize(12, 12)
+    mag:SetPoint("LEFT", 9, 0)
+    mag:SetAtlas("common-search-magnifyingglass")
+    mag:SetVertexColor(DIM[1], DIM[2], DIM[3])
+    local hint = Text(sb, fontSmall, "LEFT", FAINT[1], FAINT[2], FAINT[3])
+    hint:SetPoint("LEFT", 26, 0)
+    hint:SetText("Search people, endeavours or decor")
+    sb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    sb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    sb:SetScript("OnEditFocusGained", function(self) BorderColor(self, r, g, b, 0.6) end)
+    sb:SetScript("OnEditFocusLost", function(self) BorderColor(self, 1, 1, 1, 0.08) end)
+    sb:SetScript("OnTextChanged", function(self)
         search = self:GetText() or ""
         hint:SetShown(search == "")
         offset = 0
         Draw()
     end)
-    frame.searchBox = box
-    -- Each checkbox writes whichever flag it means on the current tab (FILTERS).
-    local function Filter(n)
-        return function(v)
+    frame.searchBox = sb
+
+    -- Filter chips: each writes whichever flag it means on the current tab.
+    frame.filters = {}
+    local prevChip = sb
+    for n = 1, 3 do
+        local chip = Chip(frame, "", { h = 26 })
+        chip:SetPoint("LEFT", prevChip, "RIGHT", n == 1 and 10 or 6, 0)
+        chip:SetScript("OnClick", function()
             local u2 = UI()
             local spec = FILTERS[IsDecorTab(u2) and "decor" or "people"][n]
             if not spec then return end
-            u2[spec.flag] = v
+            u2[spec.flag] = (not u2[spec.flag]) and true or nil
             offset = 0
             Draw()
-        end
+        end)
+        frame.filters[n] = chip
+        prevChip = chip
     end
-    frame.onlyActive = Check(frame, "Active endeavours only", Filter(1))
-    frame.onlyActive:SetPoint("LEFT", box, "RIGHT", 16, 0)
-    frame.onlyDecor = Check(frame, "Decor rewards only", Filter(2))
-    -- Each box follows the previous one's label, so relabelling per tab reflows.
-    frame.onlyDecor:SetPoint("LEFT", frame.onlyActive.text, "RIGHT", 16, 0)
-    frame.onlyThird = Check(frame, "", Filter(3))
-    frame.onlyThird:SetPoint("LEFT", frame.onlyDecor.text, "RIGHT", 16, 0)
-    frame.sort = FlatButton(frame, "Sort", 150, 20)
-    frame.sort:SetPoint("TOPRIGHT", -14, -68)
+    frame.sort = Chip(frame, "Sort", { h = 26 })
+    frame.sort:SetPoint("TOPRIGHT", -16, -116)
     frame.sort:SetScript("OnClick", function()
         local u2 = UI()
         local decorTab = IsDecorTab(u2)
@@ -941,49 +1381,100 @@ local function Build()
         if decorTab then u2.decorSort = nextKey else u2.sort = nextKey end
         Draw()
     end)
+    Tip(frame.sort, "Sort", "Click for the next order. Favourites always come first.")
 
-    -- Column headings
-    local head = CreateFrame("Frame", nil, frame)
-    head:SetPoint("TOPLEFT", 8, -98)
-    head:SetPoint("TOPRIGHT", -8, -98)
-    head:SetHeight(16)
-    frame.heads = {}   -- relabelled per tab in Draw (HEADINGS)
-    for key in pairs(HEADINGS.people) do
-        local fs = Text(head, "GameFontDisableSmall")
-        fs:SetPoint("LEFT", head, "LEFT", COLS[key][1], 0)
-        fs:SetText(HEADINGS.people[key])
-        frame.heads[key] = fs
-    end
-
+    -- The list of cards, plus a slim scroll indicator.
     frame.list = CreateFrame("Frame", nil, frame)
-    frame.list:SetPoint("TOPLEFT", 8, -116)
-    frame.list:SetPoint("TOPRIGHT", -8, -116)
-    frame.list:SetHeight(ROWS * (ROW_H + 2))
+    frame.list:SetPoint("TOPLEFT", 16, -LIST_TOP)
+    frame.list:SetPoint("TOPRIGHT", -16, -LIST_TOP)
+    frame.list:SetHeight(ROWS * (ROW_H + CARD_GAP) - CARD_GAP)
     frame.list:EnableMouseWheel(true)
     frame.list:SetScript("OnMouseWheel", function(_, delta)
-        offset = offset - delta * 3
+        offset = offset - delta * 2
         Draw()
     end)
     for i = 1, ROWS do rows[i] = NewRow(i) end
+    frame.track = Tex(frame.list, "BACKGROUND", 1, 1, 1, 0.05)
+    frame.track:SetWidth(4)
+    frame.track:SetPoint("TOPRIGHT", 0, 0)
+    frame.track:SetPoint("BOTTOMRIGHT", 0, 0)
+    frame.thumb = Tex(frame.list, "ARTWORK", r, g, b, 0.75)
+    frame.thumb:SetWidth(4)
 
-    frame.empty = Text(frame.list, "GameFontDisable", "CENTER")
+    -- Empty state.
+    frame.empty = CreateFrame("Frame", nil, frame.list)
+    frame.empty:SetSize(400, 120)
     frame.empty:SetPoint("CENTER")
+    local eIcon = frame.empty:CreateTexture(nil, "ARTWORK")
+    eIcon:SetSize(48, 48)
+    eIcon:SetPoint("TOP")
+    eIcon:SetAtlas("house-decor-budget-icon")
+    eIcon:SetVertexColor(r, g, b, 0.5)
+    frame.empty.head = Text(frame.empty, fontName, "CENTER")
+    frame.empty.head:SetPoint("TOP", eIcon, "BOTTOM", 0, -10)
+    frame.empty.body = Text(frame.empty, fontSmall, "CENTER", DIM[1], DIM[2], DIM[3])
+    frame.empty.body:SetPoint("TOP", frame.empty.head, "BOTTOM", 0, -6)
 
-    -- Footer
-    frame.status = Text(frame, "GameFontHighlightSmall")
-    frame.status:SetPoint("BOTTOMLEFT", 14, 12)
-    frame.status:SetWidth(300)   -- keeps a long "waiting: ..." clear of the row count
-    frame.count = Text(frame, "GameFontDisableSmall", "CENTER")
-    frame.count:SetPoint("BOTTOM", 0, 12)
-    frame.cooldown = Text(frame, "GameFontHighlightSmall", "RIGHT")
-    frame.cooldown:SetPoint("BOTTOMRIGHT", -14, 12)
-    frame.cooldown:SetWidth(150)
-    -- Background scans (Housing/NeighbourhoodsExtras.lua).
+    -- Footer: status with working dots, page count, auto-scan, cooldown.
+    local foot = frame:CreateTexture(nil, "BACKGROUND", nil, -5)
+    foot:SetTexture(WHITE)
+    foot:SetPoint("BOTTOMLEFT", 1, 1)
+    foot:SetPoint("BOTTOMRIGHT", -1, 1)
+    foot:SetHeight(FOOTER - 6)
+    foot:SetVertexColor(0, 0, 0, 0.25)
+    local footLine = Tex(frame, "ARTWORK", 1, 1, 1, 0.06)
+    footLine:SetPoint("BOTTOMLEFT", foot, "TOPLEFT")
+    footLine:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT")
+    footLine:SetHeight(1)
+
+    frame.dots = CreateFrame("Frame", nil, frame)
+    frame.dots:SetSize(22, 6)
+    frame.dots:SetPoint("BOTTOMLEFT", 18, 14)
+    for d = 1, 3 do
+        local dot = Tex(frame.dots, "ARTWORK", r, g, b, 1)
+        dot:SetSize(4, 4)
+        dot:SetPoint("LEFT", (d - 1) * 7, 0)
+        local ag = dot:CreateAnimationGroup()
+        ag:SetLooping("REPEAT")
+        local a1 = ag:CreateAnimation("Alpha")
+        a1:SetFromAlpha(0.25); a1:SetToAlpha(1); a1:SetDuration(0.35); a1:SetStartDelay((d - 1) * 0.15); a1:SetOrder(1)
+        local a2 = ag:CreateAnimation("Alpha")
+        a2:SetFromAlpha(1); a2:SetToAlpha(0.25); a2:SetDuration(0.35); a2:SetOrder(2)
+        ag:Play()
+    end
+    frame.status = Text(frame, fontSmall, "LEFT", DIM[1], DIM[2], DIM[3])
+    frame.status:SetPoint("BOTTOMLEFT", 46, 12)
+    frame.status:SetWidth(290)
+    frame.count = Text(frame, fontTiny, "CENTER", FAINT[1], FAINT[2], FAINT[3])
+    frame.count:SetPoint("BOTTOM", 0, 13)
+    frame.cooldown = Text(frame, fontSmall, "RIGHT", DIM[1], DIM[2], DIM[3])
+    frame.cooldown:SetPoint("BOTTOMRIGHT", -18, 12)
+    frame.cdDot = Tex(frame, "ARTWORK", GOOD[1], GOOD[2], GOOD[3], 1)
+    frame.cdDot:SetSize(6, 6)
+    frame.cdDot:SetPoint("RIGHT", frame.cooldown, "LEFT", -6, 0)
+
+    -- Background scans (Housing/NeighbourhoodsExtras.lua): a small switch.
     if Hood.SetAutoScan then
-        local auto = Check(frame, "Scan every 30 min", function(v) Hood.SetAutoScan(v) end)
-        auto:SetPoint("BOTTOMRIGHT", -290, 12)
-        auto:SetChecked(Hood.AutoScanEnabled())
-        auto:SetScript("OnEnter", function(self)
+        local sw = CreateFrame("Button", nil, frame)
+        sw:SetSize(150, 18)
+        sw:SetPoint("BOTTOMRIGHT", -190, 10)
+        local track = Tex(sw, "BACKGROUND", 1, 1, 1, 0.1)
+        track:SetSize(26, 14)
+        track:SetPoint("LEFT")
+        local knob = Tex(sw, "ARTWORK", 1, 1, 1, 1)
+        knob:SetSize(10, 10)
+        local label = Text(sw, fontSmall, "LEFT", DIM[1], DIM[2], DIM[3])
+        label:SetPoint("LEFT", track, "RIGHT", 7, 0)
+        label:SetText("Scan every 30 min")
+        local function Refresh()
+            local on = Hood.AutoScanEnabled()
+            knob:ClearAllPoints()
+            knob:SetPoint("CENTER", track, on and "RIGHT" or "LEFT", on and -7 or 7, 0)
+            if on then track:SetVertexColor(r, g, b, 0.85) else track:SetVertexColor(1, 1, 1, 0.12) end
+            knob:SetVertexColor(on and 0.06 or 0.75, on and 0.06 or 0.75, on and 0.08 or 0.78)
+        end
+        sw:SetScript("OnClick", function() Hood.SetAutoScan(not Hood.AutoScanEnabled()); Refresh() end)
+        sw:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText("Background scans")
             GameTooltip:AddLine("Scan All every 30 minutes, out of combat and outside instances, window open or not.", 1, 1, 1, true)
@@ -993,8 +1484,9 @@ local function Build()
             end
             GameTooltip:Show()
         end)
-        auto:SetScript("OnLeave", GameTooltip_Hide)
-        frame.auto = auto
+        sw:SetScript("OnLeave", GameTooltip_Hide)
+        Refresh()
+        frame.auto = sw
     end
 
     -- The house finder offers a new set each time and only the latest can be
@@ -1007,6 +1499,17 @@ local function Build()
         Hood.Scan("public", false)
     end
 
+    -- Opening: a quick fade while rising 10px into place (an instant 10px
+    -- drop first, then the lift; translations add up while playing and the
+    -- frame is back on its own point when the group ends).
+    local open = frame:CreateAnimationGroup()
+    local drop = open:CreateAnimation("Translation")
+    drop:SetOffset(0, -10); drop:SetDuration(0.001); drop:SetOrder(1)
+    local fade = open:CreateAnimation("Alpha")
+    fade:SetFromAlpha(0); fade:SetToAlpha(1); fade:SetDuration(0.18); fade:SetSmoothing("OUT"); fade:SetOrder(2)
+    local lift = open:CreateAnimation("Translation")
+    lift:SetOffset(0, 10); lift:SetDuration(0.18); lift:SetSmoothing("OUT"); lift:SetOrder(2)
+
     local elapsed = 0
     frame:SetScript("OnUpdate", function(_, dt)
         elapsed = elapsed + dt
@@ -1016,6 +1519,8 @@ local function Build()
     end)
     frame:SetScript("OnShow", function()
         offset = 0
+        open:Stop()
+        open:Play()
         Draw()
         Tick()
         if UI().tab == "public" then frame.RefreshPublicTab(); return end
