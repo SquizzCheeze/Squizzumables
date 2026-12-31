@@ -1,0 +1,623 @@
+-- Housing/Neighbourhoods.lua
+-- Phase 1 of the neighbourhood directory: the ENGINE only, driven by /sqhood.
+-- Finds neighbourhoods (your own houses, Battle.net friends' and guild
+-- members' houses, the public house finder) and reads each one's active
+-- endeavour, keeping the answers account-wide in SquizzumablesDB.hood.
+--
+-- Nothing runs on its own yet: every scan starts from /sqhood. The window,
+-- decor search, alerts and the rest are later phases.
+--
+-- Written from how the game's API behaves (Blizzard's own source, plus what
+-- Vamoose's Neighbors shows is possible), never from that addon's code: it
+-- is All Rights Reserved.
+--
+-- HOW IT WORKS, and the three rules that shape it:
+--   * ONE VIEWING CONTEXT. The endeavour API answers for whichever
+--     neighbourhood C_NeighborhoodInitiative.SetViewingNeighborhood last named,
+--     and that one setting is shared with Blizzard's housing dashboard and the
+--     objective tracker's endeavour tasks. So neighbourhoods are read ONE AT A
+--     TIME, an answer is believed only if it names the neighbourhood asked for,
+--     and the context is handed back (to the neighbourhood underfoot, else the
+--     active one) when a pass ends.
+--   * REPLIES NAME NO REQUESTER. VIEW_HOUSES_LIST_RECIEVED (Blizzard's
+--     spelling) does not say whose houses it lists, so one person is asked at a
+--     time and a reply is filed under whoever is outstanding. Blizzard's own
+--     House List window listens to the same event while shown, so we pause
+--     while it, the house finder or the dashboard is open.
+--   * NEVER WHILE BUSY. No asking in combat or in an instance.
+
+local addonName, ns = ...
+local BH = ns.BH
+
+local Hood = {}
+ns.Hood = Hood
+
+local PREFIX = "|cff33cc99Squizzumables:|r "
+local function Say(fmt, ...) print(PREFIX .. string.format(fmt, ...)) end
+
+-- Timings (seconds).
+local ASK_GAP = 0.4          -- between two requests to the server
+local ANSWER_TIMEOUT = 6     -- give up on one reply and move on
+local WAIT_POLL = 2          -- re-check a pause
+local EMPTY_RETRY_AFTER = 3600
+
+local function Available()
+    return not BH.IS_FOREVER and C_Housing and C_NeighborhoodInitiative
+        and C_NeighborhoodInitiative.SetViewingNeighborhood and true or false
+end
+
+-- ============================================================================
+-- Storage: SquizzumablesDB.hood
+--   people[key]   = { kind = "bnet"|"guild"|"me", label, checked, hoods = {guid=true} }
+--   hoods[guid]   = { name, owner, public, houses = { [plotID] = {owner, houseName} } }
+--   endeavours[guid] = { title, description, progress, required, pct, endsAt,
+--                        initiativeID, cycleID, tasks = {...}, rewards = {...}, checked }
+-- Keys: "bt:<BattleTag>" (an account ID does not survive a restart),
+-- "g:<Name-Realm>", "me". House GUIDs die with the client, so they are kept
+-- for this session only (sessionHouses), never saved.
+-- ============================================================================
+
+local function DB()
+    if not SquizzumablesDB then return nil end
+    local d = SquizzumablesDB.hood
+    if type(d) ~= "table" then d = {}; SquizzumablesDB.hood = d end
+    d.people = d.people or {}
+    d.hoods = d.hoods or {}
+    d.endeavours = d.endeavours or {}
+    return d
+end
+
+local sessionHouses = {}   -- [neighborhoodGUID] = { {houseGUID, plotID, owner, houseName}, ... }
+
+local function NoteHouses(personKey, houseInfos)
+    local db = DB()
+    if not db then return 0 end
+    local person = db.people[personKey]
+    local n = 0
+    for _, h in ipairs(type(houseInfos) == "table" and houseInfos or {}) do
+        local guid = h.neighborhoodGUID
+        if type(guid) == "string" and guid ~= "" then
+            n = n + 1
+            local hood = db.hoods[guid] or { houses = {} }
+            db.hoods[guid] = hood
+            hood.name = h.neighborhoodName or hood.name
+            hood.houses = hood.houses or {}
+            if h.plotID then
+                hood.houses[h.plotID] = { owner = h.ownerName, houseName = h.houseName }
+            end
+            if person then
+                person.hoods = person.hoods or {}
+                person.hoods[guid] = true
+            end
+            if h.houseGUID then
+                local list = sessionHouses[guid] or {}
+                sessionHouses[guid] = list
+                list[#list + 1] = { houseGUID = h.houseGUID, plotID = h.plotID,
+                                    owner = h.ownerName, houseName = h.houseName }
+            end
+        end
+    end
+    if person then person.checked = time() end
+    return n
+end
+
+-- ============================================================================
+-- Pauses
+-- ============================================================================
+
+local function Shown(name)
+    local f = _G[name]
+    return f and f.IsShown and f:IsShown()
+end
+
+local function PauseReason()
+    if InCombatLockdown() then return "combat" end
+    if BH.Gate and BH.Gate.Blocked and BH.Gate.Blocked() then return "addon restriction" end
+    if IsInInstance() then return "instance" end
+    if Shown("HousingDashboardFrame") then return "housing dashboard open" end
+    if Shown("HouseListFrame") then return "Blizzard's house list open" end
+    if Shown("HouseFinderFrame") then return "house finder open" end
+    return nil
+end
+
+-- ============================================================================
+-- People: who to ask
+-- ============================================================================
+
+local function BNetFriends()
+    local out = {}
+    local total = BNGetNumFriends() or 0
+    for i = 1, total do
+        local acct = C_BattleNet.GetFriendAccountInfo(i)
+        local tag = acct and acct.battleTag
+        if acct and acct.bnetAccountID and type(tag) == "string" and tag ~= "" then
+            out[#out + 1] = { key = "bt:" .. tag, kind = "bnet", label = tag,
+                              bnetID = acct.bnetAccountID }
+        end
+    end
+    return out
+end
+
+local function GuildMembers()
+    local out = {}
+    if not IsInGuild() then return out end
+    local me = UnitGUID("player")
+    for i = 1, GetNumGuildMembers() or 0 do
+        local name, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, guid = GetGuildRosterInfo(i)
+        if type(name) == "string" and type(guid) == "string" and guid ~= me then
+            out[#out + 1] = { key = "g:" .. name, kind = "guild", label = name, guid = guid }
+        end
+    end
+    return out
+end
+
+-- ============================================================================
+-- The houses walk: GetOthersOwnedHouses, one person at a time.
+-- ============================================================================
+
+local walk = { list = {}, i = 0, out = nil, timer = nil, found = 0, running = false, onDone = nil }
+
+local function WalkNext()
+    if not walk.running then return end
+    local why = PauseReason()
+    if why then
+        C_Timer.After(WAIT_POLL, WalkNext)
+        return
+    end
+    walk.i = walk.i + 1
+    local who = walk.list[walk.i]
+    if not who then
+        walk.running = false
+        walk.out = nil
+        local cb = walk.onDone
+        walk.onDone = nil
+        Say("houses walk done: %d people asked, %d houses found.", #walk.list, walk.found)
+        if cb then cb() end
+        return
+    end
+    local db = DB()
+    if db then
+        local p = db.people[who.key] or {}
+        db.people[who.key] = p
+        p.kind, p.label = who.kind, who.label
+    end
+    walk.out = who
+    if who.kind == "bnet" then
+        C_Housing.GetOthersOwnedHouses(nil, who.bnetID, false)
+    else
+        C_Housing.GetOthersOwnedHouses(who.guid, nil, who.kind == "guild")
+    end
+    if walk.timer then walk.timer:Cancel() end
+    walk.timer = C_Timer.NewTimer(ANSWER_TIMEOUT, function()
+        if walk.out ~= who then return end
+        walk.out = nil
+        C_Timer.After(ASK_GAP, WalkNext)
+    end)
+end
+
+local function OnHousesList(houseInfos)
+    local who = walk.out
+    if not who then return end   -- not ours (Blizzard's House List, most likely)
+    walk.out = nil
+    if walk.timer then walk.timer:Cancel() end
+    local n = NoteHouses(who.key, houseInfos)
+    walk.found = walk.found + n
+    if Hood.verbose and n > 0 then Say("  %s: %d house(s)", who.label, n) end
+    C_Timer.After(ASK_GAP, WalkNext)
+end
+
+function Hood.WalkPeople(list, onDone)
+    if walk.running then Say("a houses walk is already running."); return end
+    walk.list, walk.i, walk.found, walk.running, walk.onDone = list, 0, 0, true, onDone
+    Say("asking %d people for their houses...", #list)
+    WalkNext()
+end
+
+-- ============================================================================
+-- Own houses and the public finder
+-- ============================================================================
+
+local ownPending = nil
+function Hood.RefreshOwn(onDone)
+    local db = DB()
+    if db then db.people.me = db.people.me or { kind = "me", label = "You" } end
+    ownPending = onDone or true
+    C_Housing.GetPlayerOwnedHouses()
+    C_Timer.After(ANSWER_TIMEOUT, function()
+        if ownPending then
+            local cb = ownPending
+            ownPending = nil
+            Say("your house list did not answer.")
+            if type(cb) == "function" then cb() end
+        end
+    end)
+end
+
+local publicPending = nil
+function Hood.RefreshPublic(onDone)
+    publicPending = onDone or true
+    C_Housing.HouseFinderRequestNeighborhoods()
+    C_Timer.After(ANSWER_TIMEOUT, function()
+        if publicPending then
+            local cb = publicPending
+            publicPending = nil
+            Say("the house finder did not answer.")
+            if type(cb) == "function" then cb() end
+        end
+    end)
+end
+
+local function OnFinderList(infos)
+    if not publicPending then return end
+    local cb = publicPending
+    publicPending = nil
+    local db = DB()
+    local n = 0
+    for _, info in ipairs(type(infos) == "table" and infos or {}) do
+        local guid = info.neighborhoodGUID
+        if db and type(guid) == "string" and guid ~= "" then
+            n = n + 1
+            local hood = db.hoods[guid] or { houses = {} }
+            db.hoods[guid] = hood
+            hood.name = info.neighborhoodName or hood.name
+            hood.owner = info.ownerName or hood.owner
+            hood.public = true
+        end
+    end
+    Say("house finder: %d neighbourhood(s).", n)
+    if type(cb) == "function" then cb() end
+end
+
+-- ============================================================================
+-- The endeavour queue: one neighbourhood at a time through the shared
+-- viewing context.
+-- ============================================================================
+
+local eq = { list = {}, fetching = nil, timer = nil, running = false, done = 0, empty = 0,
+             retried = false, emptyThisPass = {}, onDone = nil }
+
+local function Snapshot(info)
+    local e = {
+        title = info.title, description = info.description,
+        progress = info.currentProgress, required = info.progressRequired,
+        initiativeID = info.initiativeID, cycleID = info.currentCycleID,
+        checked = time(), tasks = {}, rewards = {},
+    }
+    if type(info.currentProgress) == "number" and type(info.progressRequired) == "number"
+        and info.progressRequired > 0 then
+        e.pct = math.floor(info.currentProgress / info.progressRequired * 100 + 0.5)
+    end
+    -- duration is the seconds left (Blizzard's dashboard feeds it to SecondsToTime).
+    if type(info.duration) == "number" and info.duration > 0 then
+        e.endsAt = time() + info.duration
+    end
+    for _, t in ipairs(type(info.tasks) == "table" and info.tasks or {}) do
+        e.tasks[#e.tasks + 1] = { id = t.ID, name = t.taskName, amount = t.progressContributionAmount }
+    end
+    for _, m in ipairs(type(info.milestones) == "table" and info.milestones or {}) do
+        for _, r in ipairs(type(m.rewards) == "table" and m.rewards or {}) do
+            e.rewards[#e.rewards + 1] = { milestone = m.milestoneOrderIndex,
+                need = m.requiredContributionAmount, title = r.title,
+                decorID = (r.decorID and r.decorID > 0) and r.decorID or nil,
+                decorQuantity = r.decorQuantity, favor = r.favor }
+        end
+    end
+    return e
+end
+
+local function Store(guid, info)
+    local db = DB()
+    if not db then return end
+    if info and type(info.title) == "string" and info.title ~= "" then
+        db.endeavours[guid] = Snapshot(info)
+        eq.emptyThisPass[guid] = nil
+    else
+        db.endeavours[guid] = { checked = time(), empty = true }
+        eq.emptyThisPass[guid] = true
+        eq.empty = eq.empty + 1
+    end
+end
+
+local function HandBack()
+    local back = C_Housing.GetCurrentNeighborhoodGUID and C_Housing.GetCurrentNeighborhoodGUID()
+    if not back and C_NeighborhoodInitiative.GetActiveNeighborhood then
+        back = C_NeighborhoodInitiative.GetActiveNeighborhood()
+    end
+    if back then
+        C_NeighborhoodInitiative.SetViewingNeighborhood(back)
+        C_NeighborhoodInitiative.RequestNeighborhoodInitiativeInfo()
+    end
+end
+
+local function QueueNext()
+    if not eq.running or eq.fetching then return end
+    if PauseReason() then
+        C_Timer.After(WAIT_POLL, QueueNext)
+        return
+    end
+    local guid = table.remove(eq.list, 1)
+    if not guid then
+        -- One retry for the ones that answered empty: a cold neighbourhood
+        -- often has nothing on the first ask.
+        if not eq.retried and next(eq.emptyThisPass) then
+            eq.retried = true
+            for g in pairs(eq.emptyThisPass) do eq.list[#eq.list + 1] = g end
+            eq.emptyThisPass = {}
+            C_Timer.After(2, QueueNext)
+            return
+        end
+        eq.running = false
+        HandBack()
+        local db = DB()
+        local found = 0
+        for _, e in pairs(db and db.endeavours or {}) do
+            if not e.empty and e.checked and time() - e.checked < 600 then found = found + 1 end
+        end
+        Say("endeavours done: %d asked, %d with an endeavour.", eq.done, found)
+        local cb = eq.onDone
+        eq.onDone = nil
+        if cb then cb() end
+        return
+    end
+    eq.fetching = guid
+    eq.done = eq.done + 1
+    C_NeighborhoodInitiative.SetViewingNeighborhood(guid)
+    C_NeighborhoodInitiative.RequestNeighborhoodInitiativeInfo()
+    if eq.timer then eq.timer:Cancel() end
+    eq.timer = C_Timer.NewTimer(ANSWER_TIMEOUT, function()
+        if eq.fetching ~= guid then return end
+        eq.fetching = nil
+        Store(guid, nil)
+        if Hood.verbose then Say("  %s: no answer", tostring(guid)) end
+        C_Timer.After(ASK_GAP, QueueNext)
+    end)
+end
+
+local function OnInitiativeUpdated()
+    local guid = eq.fetching
+    if not guid then return end
+    -- Read now: the context moves on as soon as the queue does.
+    local info = C_NeighborhoodInitiative.GetNeighborhoodInitiativeInfo()
+    if not info or info.isLoaded == false then return end   -- a later update brings it
+    if info.neighborhoodGUID ~= guid then return end         -- an answer for somebody else
+    eq.fetching = nil
+    if eq.timer then eq.timer:Cancel() end
+    Store(guid, info)
+    if Hood.verbose then
+        local db = DB()
+        local e = db and db.endeavours[guid]
+        local name = db and db.hoods[guid] and db.hoods[guid].name or guid
+        Say("  %s: %s", tostring(name), e and e.title and (e.title .. " " .. tostring(e.pct or "?") .. "%") or "none")
+    end
+    C_Timer.After(ASK_GAP, QueueNext)
+end
+
+-- force: ask even the ones checked recently.
+function Hood.ReadEndeavours(force, onDone)
+    if eq.running then Say("an endeavour pass is already running."); return end
+    local db = DB()
+    if not db then return end
+    local list, now = {}, time()
+    for guid in pairs(db.hoods) do
+        local e = db.endeavours[guid]
+        local stale = not e or not e.checked
+            or (e.empty and now - e.checked > EMPTY_RETRY_AFTER)
+            or (e.endsAt and now > e.endsAt)
+            or (now - e.checked > 6 * 3600)
+        if force or stale then list[#list + 1] = guid end
+    end
+    table.sort(list)
+    eq.list, eq.done, eq.empty, eq.retried, eq.emptyThisPass = list, 0, 0, false, {}
+    eq.running, eq.onDone = true, onDone
+    Say("reading %d neighbourhood endeavour(s)...", #list)
+    QueueNext()
+end
+
+function Hood.Stop()
+    walk.running, walk.out = false, nil
+    if walk.timer then walk.timer:Cancel() end
+    local wasReading = eq.running
+    eq.running, eq.list = false, {}
+    if eq.timer then eq.timer:Cancel() end
+    eq.fetching = nil
+    if wasReading then HandBack() end
+    Say("stopped.")
+end
+
+-- ============================================================================
+-- Reading the results (for /sqhood list now, the window later)
+-- ============================================================================
+
+local function Ago(t)
+    if not t then return "never" end
+    local s = time() - t
+    if s < 3600 then return math.floor(s / 60) .. "m ago" end
+    if s < 86400 then return math.floor(s / 3600) .. "h ago" end
+    return math.floor(s / 86400) .. "d ago"
+end
+
+local function Left(t)
+    if not t then return "" end
+    local s = t - time()
+    if s <= 0 then return ", ended" end
+    return ", " .. SecondsToTime(s, true, false, 1) .. " left"
+end
+
+local function EndeavourText(guid)
+    local db = DB()
+    local e = db and db.endeavours[guid]
+    if not e then return "|cff888888not read yet|r" end
+    if e.empty then return "|cff888888no endeavour (" .. Ago(e.checked) .. ")|r" end
+    return string.format("|cffffd100%s|r %s%%%s (%s)", e.title or "?", tostring(e.pct or "?"),
+        Left(e.endsAt), Ago(e.checked))
+end
+
+function Hood.PrintList(filter)
+    local db = DB()
+    if not db then return end
+    local shown = 0
+    local keys = {}
+    for key in pairs(db.people) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local p = db.people[key]
+        if p.hoods and next(p.hoods) and (not filter or p.kind == filter) then
+            for guid in pairs(p.hoods) do
+                local hood = db.hoods[guid]
+                Say("%s - %s: %s", tostring(p.label), tostring(hood and hood.name or "?"), EndeavourText(guid))
+                shown = shown + 1
+            end
+        end
+    end
+    if filter == nil or filter == "public" then
+        for guid, hood in pairs(db.hoods) do
+            if hood.public then
+                Say("[public] %s (%s): %s", tostring(hood.name), tostring(hood.owner or "?"), EndeavourText(guid))
+                shown = shown + 1
+            end
+        end
+    end
+    if shown == 0 then Say("nothing yet. Try /sqhood scan.") end
+end
+
+function Hood.PrintRewards()
+    local db = DB()
+    if not db then return end
+    local n = 0
+    for guid, e in pairs(db.endeavours) do
+        for _, r in ipairs(e.rewards or {}) do
+            if r.decorID then
+                local name = r.title
+                local info = C_HousingCatalog and C_HousingCatalog.GetCatalogEntryInfoByRecordID
+                    and C_HousingCatalog.GetCatalogEntryInfoByRecordID(Enum.HousingCatalogEntryType.Decor, r.decorID)
+                if info and info.name then name = info.name end
+                Say("%s: %s (decor %d, milestone %s)", tostring(db.hoods[guid] and db.hoods[guid].name or "?"),
+                    tostring(name), r.decorID, tostring(r.milestone))
+                n = n + 1
+            end
+        end
+    end
+    if n == 0 then Say("no decor rewards recorded yet.") end
+end
+
+-- Session-only: houses in a neighbourhood that can be visited right now.
+function Hood.GetVisitableHouses(guid) return sessionHouses[guid] end
+
+-- ============================================================================
+-- /sqhood
+-- ============================================================================
+
+local function Help()
+    Say("/sqhood scan - your houses, friends, guild and the house finder, then every endeavour")
+    Say("/sqhood friends | guild | public | mine - just that source (then read endeavours)")
+    Say("/sqhood read [all] - re-read endeavours (all = even recently read ones)")
+    Say("/sqhood list [bnet|guild|me|public] - what is known")
+    Say("/sqhood rewards - decor that endeavours reward")
+    Say("/sqhood here - the endeavour of the neighbourhood you stand in")
+    Say("/sqhood visit <number> - test visiting a house from /sqhood houses")
+    Say("/sqhood houses - houses that can be visited this session")
+    Say("/sqhood verbose - toggle a line per answer")
+    Say("/sqhood stop | wipe")
+end
+
+local visitList = {}
+
+SLASH_SQUIZZHOOD1 = "/sqhood"
+SlashCmdList.SQUIZZHOOD = function(msg)
+    if not Available() then Say("housing is not available on this client."); return end
+    local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    local why = PauseReason()
+    local scanning = cmd == "scan" or cmd == "friends" or cmd == "guild" or cmd == "public"
+        or cmd == "mine" or cmd == "read"
+    if scanning and why then Say("waiting: %s. It will carry on by itself.", why) end
+
+    if cmd == "scan" then
+        Hood.RefreshOwn(function()
+            Hood.RefreshPublic(function()
+                local people = BNetFriends()
+                for _, g in ipairs(GuildMembers()) do people[#people + 1] = g end
+                Hood.WalkPeople(people, function() Hood.ReadEndeavours(false) end)
+            end)
+        end)
+    elseif cmd == "friends" then
+        Hood.WalkPeople(BNetFriends(), function() Hood.ReadEndeavours(false) end)
+    elseif cmd == "guild" then
+        if IsInGuild() then C_GuildInfo.GuildRoster() end
+        Hood.WalkPeople(GuildMembers(), function() Hood.ReadEndeavours(false) end)
+    elseif cmd == "public" then
+        Hood.RefreshPublic(function() Hood.ReadEndeavours(false) end)
+    elseif cmd == "mine" then
+        Hood.RefreshOwn(function() Hood.ReadEndeavours(true) end)
+    elseif cmd == "read" then
+        Hood.ReadEndeavours(arg == "all")
+    elseif cmd == "list" then
+        Hood.PrintList(arg ~= "" and arg or nil)
+    elseif cmd == "rewards" then
+        Hood.PrintRewards()
+    elseif cmd == "here" then
+        local guid = C_Housing.GetCurrentNeighborhoodGUID and C_Housing.GetCurrentNeighborhoodGUID()
+        if not guid then Say("you are not in a neighbourhood."); return end
+        local info = C_NeighborhoodInitiative.GetNeighborhoodInitiativeInfo()
+        Say("underfoot %s; viewing %s: %s %s/%s", guid, tostring(info and info.neighborhoodGUID),
+            tostring(info and info.title), tostring(info and info.currentProgress), tostring(info and info.progressRequired))
+    elseif cmd == "houses" then
+        wipe(visitList)
+        local db = DB()
+        for guid, list in pairs(sessionHouses) do
+            for _, h in ipairs(list) do
+                visitList[#visitList + 1] = { guid = guid, h = h }
+                Say("%d. %s - %s (%s)", #visitList, tostring(h.owner), tostring(db and db.hoods[guid] and db.hoods[guid].name),
+                    tostring(h.houseName))
+            end
+        end
+        if #visitList == 0 then Say("none this session. Run /sqhood friends first.") end
+    elseif cmd == "visit" then
+        local v = visitList[tonumber(arg) or 0]
+        if not v then Say("pick a number from /sqhood houses."); return end
+        local ok, err = pcall(C_Housing.VisitHouse, v.guid, v.h.houseGUID, v.h.plotID)
+        Say("VisitHouse: %s %s", ok and "called" or "refused", ok and "" or tostring(err))
+    elseif cmd == "verbose" then
+        Hood.verbose = not Hood.verbose
+        Say("verbose %s.", Hood.verbose and "on" or "off")
+    elseif cmd == "stop" then
+        Hood.Stop()
+    elseif cmd == "wipe" then
+        Hood.Stop()
+        if SquizzumablesDB then SquizzumablesDB.hood = nil end
+        wipe(sessionHouses)
+        Say("all neighbourhood data forgotten.")
+    else
+        Help()
+    end
+end
+
+-- ============================================================================
+-- Events
+-- ============================================================================
+
+if not Available() then return end
+
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("VIEW_HOUSES_LIST_RECIEVED")
+ev:RegisterEvent("PLAYER_HOUSE_LIST_UPDATED")
+ev:RegisterEvent("NEIGHBORHOOD_LIST_UPDATED")
+ev:RegisterEvent("NEIGHBORHOOD_INITIATIVE_UPDATED")
+ev:SetScript("OnEvent", function(_, event, ...)
+    if event == "VIEW_HOUSES_LIST_RECIEVED" then
+        OnHousesList(...)
+    elseif event == "PLAYER_HOUSE_LIST_UPDATED" then
+        local houseInfos = ...
+        local n = NoteHouses("me", houseInfos)
+        if ownPending then
+            local cb = ownPending
+            ownPending = nil
+            Say("your houses: %d.", n)
+            if type(cb) == "function" then cb() end
+        end
+    elseif event == "NEIGHBORHOOD_LIST_UPDATED" then
+        local _, infos = ...
+        OnFinderList(infos)
+    elseif event == "NEIGHBORHOOD_INITIATIVE_UPDATED" then
+        OnInitiativeUpdated()
+    end
+end)
