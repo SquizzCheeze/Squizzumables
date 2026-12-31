@@ -138,7 +138,11 @@ end
 local function PauseReason()
     if InCombatLockdown() then return "combat" end
     if BH.Gate and BH.Gate.Blocked and BH.Gate.Blocked() then return "addon restriction" end
-    if IsInInstance() then return "instance" end
+    -- A neighbourhood and a house interior ARE instances (instanceType
+    -- "neighborhood" / "interior"), and they are exactly where this gets used,
+    -- so only real content pauses (seen 2026-12-31: a scan stuck on "instance").
+    local inInstance, instanceType = IsInInstance()
+    if inInstance and instanceType ~= "neighborhood" and instanceType ~= "interior" then return "instance" end
     if Shown("HousingDashboardFrame") then return "housing dashboard open" end
     if Shown("HouseListFrame") then return "Blizzard's house list open" end
     if Shown("HouseFinderFrame") then return "house finder open" end
