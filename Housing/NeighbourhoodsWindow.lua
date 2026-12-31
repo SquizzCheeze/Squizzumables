@@ -195,7 +195,8 @@ local function Collect()
     if tab.key == "public" then
         for guid, hood in pairs(db.hoods) do
             if hood.public then
-                list[#list + 1] = { guid = guid, who = hood.owner or "-", hoodName = hood.name, public = true }
+                list[#list + 1] = { guid = guid, who = hood.owner or "-", hoodName = hood.name, public = true,
+                    gone = Hood.InFinderList(guid) == false }
             end
         end
     else
@@ -228,6 +229,7 @@ local function Collect()
     for _, entry in ipairs(list) do entry.fav = Hood.IsFavourite(Hood.FavouriteID(entry)) end
     table.sort(list, function(a, b)
         if a.fav ~= b.fav then return a.fav end
+        if (a.gone or false) ~= (b.gone or false) then return not a.gone end   -- visitable public ones first
         return base(a, b)
     end)
 end
@@ -487,6 +489,13 @@ local function SetVisit(row, entry)
             v.mode = "find"
             v.label:SetText("Find")
             v.label:SetTextColor(C("text")[1], C("text")[2], C("text")[3])
+            v:Enable()
+        elseif entry and entry.public and Hood.InFinderList(entry.guid) == false then
+            -- Seen in an earlier house-finder list, not the latest one: the
+            -- finder only lets you visit what it offered last.
+            v.mode = "gone"
+            v.label:SetText("gone")
+            v.label:SetTextColor(C("textDim")[1], C("textDim")[2], C("textDim")[3])
             v:Enable()
         elseif entry and entry.public then
             -- The house finder's own Visit: a free plot there (Hood.TourPublic).
@@ -776,6 +785,10 @@ local function NewRow(i)
             GameTooltip:AddLine("Does what Visit does in Blizzard's house finder: takes you to a free plot there to look around. It uses the visit cooldown.", 1, 1, 1, true)
             local cd = Hood.VisitCooldownLeft()
             if cd > 0 then GameTooltip:AddLine("On cooldown: " .. (Clock(cd) or ""), 1, 0.4, 0.4) end
+        elseif self.mode == "gone" then
+            GameTooltip:SetText("Not in the house finder's list now")
+            GameTooltip:AddLine("The house finder offers a different set of neighbourhoods each time it is asked, and only lets you visit the ones it offered last. This one was in an earlier set.", 1, 1, 1, true)
+            GameTooltip:AddLine("Scan this tab for a fresh set. Neighbourhoods missing from it for 3 days are dropped.", 0.6, 0.6, 0.6, true)
         else
             GameTooltip:SetText("No house known here")
             GameTooltip:AddLine("Public neighbourhoods can be visited through Blizzard's house finder, or through a friend who lives there.", 1, 1, 1, true)

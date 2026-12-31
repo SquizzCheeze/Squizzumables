@@ -280,6 +280,7 @@ function Hood.RefreshOwn(onDone)
 end
 
 local publicPending = nil
+local PUBLIC_KEEP = 3 * 86400
 function Hood.RefreshPublic(onDone)
     publicPending = onDone or true
     C_Housing.HouseFinderRequestNeighborhoods()
@@ -310,6 +311,23 @@ local function OnFinderList(infos)
             hood.name = info.neighborhoodName or hood.name
             hood.owner = info.ownerName or hood.owner
             hood.public = true
+            hood.finderSeen = time()
+        end
+    end
+    -- The finder hands out a DIFFERENT selection each time it is asked, and
+    -- only the latest one can be visited. Public neighbourhoods nobody we
+    -- know lives in, missing from it for PUBLIC_KEEP, are dropped.
+    if db and n > 0 then
+        local lived = {}
+        for _, p in pairs(db.people) do
+            for guid in pairs(p.hoods or {}) do lived[guid] = true end
+        end
+        local now = time()
+        for guid, hood in pairs(db.hoods) do
+            if hood.public and not lived[guid] and now - (hood.finderSeen or 0) > PUBLIC_KEEP then
+                db.hoods[guid] = nil
+                db.endeavours[guid] = nil
+            end
         end
     end
     if cb then Note("house finder: %d neighbourhood(s).", n) end
@@ -661,6 +679,13 @@ local function TourAskPlots()
 end
 
 function Hood.TourBusy() return tour ~= nil end
+
+-- Is this neighbourhood in the house finder's latest list (the only ones it
+-- will let you visit)? nil when no list has come this session.
+function Hood.InFinderList(guid)
+    if not finderAt then return nil end
+    return finderSeen[guid] and true or false
+end
 
 function Hood.TourPublic(guid, onResult)
     if tour then Say("already on the way somewhere."); return end
