@@ -602,8 +602,18 @@ end
 function Hood.HouseFor(guid, personKey)
     local list = sessionHouses[guid]
     if not list then return nil end
+    -- A person's row visits THEIR house or nothing (then the row offers Find).
+    -- Falling back to any house there sent a friend's Visit to your own plot
+    -- when you live in the same neighbourhood (user report 2026-12-31).
+    if personKey then
+        for _, h in ipairs(list) do
+            if h.person == personKey then return h end
+        end
+        return nil
+    end
+    -- No person (public rows, decor): anyone's house there, yours last.
     for _, h in ipairs(list) do
-        if personKey and h.person == personKey then return h end
+        if h.person ~= "me" then return h end
     end
     return list[1]
 end
