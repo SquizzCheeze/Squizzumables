@@ -872,6 +872,7 @@ local function Build()
             UI().tab = t.key
             offset = 0
             Draw()
+            if t.key == "public" then frame.RefreshPublicTab() end
         end)
         frame.tabs[i] = tab
     end
@@ -996,6 +997,16 @@ local function Build()
         frame.auto = auto
     end
 
+    -- The house finder offers a new set each time and only the latest can be
+    -- visited, so the Public tab asks for a fresh one whenever it is opened
+    -- (not more than once per 10 seconds, and not over a running scan).
+    local publicAskedAt = 0
+    function frame.RefreshPublicTab()
+        if Hood.Busy() or Hood.PauseReason() or GetTime() - publicAskedAt < 10 then return end
+        publicAskedAt = GetTime()
+        Hood.Scan("public", false)
+    end
+
     local elapsed = 0
     frame:SetScript("OnUpdate", function(_, dt)
         elapsed = elapsed + dt
@@ -1007,6 +1018,7 @@ local function Build()
         offset = 0
         Draw()
         Tick()
+        if UI().tab == "public" then frame.RefreshPublicTab(); return end
         -- Top up whatever is stale (cheap when nothing is): never a full scan.
         local db = Hood.DB()
         if db and next(db.hoods) and not Hood.Busy() then
