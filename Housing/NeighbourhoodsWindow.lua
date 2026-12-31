@@ -338,6 +338,13 @@ local function DecorTooltip(row)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Where it comes from", 1, 0.82, 0)
     for _, s in ipairs(d.sources) do GameTooltip:AddLine(SourceLine(s), 0.9, 0.9, 0.9, true) end
+    -- The game's own source text (HousingCatalogEntryInfo.sourceText, what the
+    -- catalog's preview shows): vendor, zone and cost for most decor.
+    if info and type(info.sourceText) == "string" and info.sourceText ~= "" then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("The game says", 1, 0.82, 0)
+        GameTooltip:AddLine(info.sourceText, 0.8, 0.8, 0.8, true)
+    end
     local hasReward = false
     for _, s in ipairs(d.sources) do if s.kind == "reward" then hasReward = true end end
     if hasReward then
