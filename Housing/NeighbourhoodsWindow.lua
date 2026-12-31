@@ -24,9 +24,12 @@ local addonName, ns = ...
 local Hood = ns.Hood
 if not (Hood and Hood.Available and Hood.Available()) then return end
 
-local W, H = 760, 476
+local W = 760
 local ROWS = 12
 local ROW_H = 28
+-- List top (116) + the rows + a 34px footer strip, so the status line never
+-- sits on the last row (it did at a fixed 476).
+local H = 116 + ROWS * (ROW_H + 2) + 34
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 local TABS = {
@@ -567,11 +570,11 @@ local function Build()
     frame.stop:SetScript("OnClick", function() Hood.Stop() end)
 
     -- Filters
-    local box = ns.CreateSQEditBox(frame, 180, 20)
+    local box = ns.CreateSQEditBox(frame, 210, 20)
     box:SetPoint("TOPLEFT", 14, -68)
     local hint = Text(box, "GameFontDisableSmall")
     hint:SetPoint("LEFT", 6, 0)
-    hint:SetText("Search names, endeavours, decor")
+    hint:SetText("Search names, endeavours or decor")
     box:HookScript("OnTextChanged", function(self)
         search = self:GetText() or ""
         hint:SetShown(search == "")
@@ -626,6 +629,7 @@ local function Build()
     -- Footer
     frame.status = Text(frame, "GameFontHighlightSmall")
     frame.status:SetPoint("BOTTOMLEFT", 14, 12)
+    frame.status:SetWidth(300)   -- keeps a long "waiting: ..." clear of the row count
     frame.count = Text(frame, "GameFontDisableSmall", "CENTER")
     frame.count:SetPoint("BOTTOM", 0, 12)
     frame.cooldown = Text(frame, "GameFontHighlightSmall", "RIGHT")
