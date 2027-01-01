@@ -77,6 +77,21 @@ architecture and, more usefully, the constraints: secret aura values, taint safe
 that no longer work on 12.1+. `NOTES.md` records what was investigated and found impossible, so
 it does not get attempted twice. `changelog.txt` carries root-cause writeups for past fixes.
 
+## Credits
+
+- **Xeptor** built and tested a large share of Squizzumables in their own copy:
+  the Lust Timer (from their XeptHeldentum addon) and its emblem choices; the
+  Ice Barrier, Soulstone, Pet Dead and Exhaustion icons, clickable in combat
+  and skinnable with Masque; the No Pet reminder for Warlocks; the class
+  reminder's font and colour; reminder buttons wrapping into a grid; food and
+  flask reminders working in every game language; and the guild-funds repair
+  fix. Thank you, Xeptor!
+- **Kel** suggested the alerts on the Kelerts page, which is named after them.
+- The custom cooldown groups' settings were inspired by **ArcUI**.
+- Bundled libraries: LibStub, CallbackHandler-1.0, LibSharedMedia-3.0 and
+  LibActionButton-1.0, each under its own licence, plus LibSquizzGrid,
+  LibSquizzTheme and LibSquizzShell, shared with SquizzFrames.
+
 ## Support
 
 If you enjoy using Squizzumables, consider supporting development on
