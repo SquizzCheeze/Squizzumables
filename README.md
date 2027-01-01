@@ -86,7 +86,9 @@ it does not get attempted twice. `changelog.txt` carries root-cause writeups for
   reminder's font and colour; reminder buttons wrapping into a grid; food and
   flask reminders working in every game language; and the guild-funds repair
   fix. Thank you, Xeptor!
-- **Kel** suggested the alerts on the Kelerts page, which is named after them.
+- **Kelli** has been a huge help from the start: many of Squizzumables'
+  features were her ideas, the whole Kelerts page above all, which is named
+  after her. Massive thanks, Kelli!
 - The custom cooldown groups' settings were inspired by **ArcUI**.
 - Bundled libraries: LibStub, CallbackHandler-1.0, LibSharedMedia-3.0 and
   LibActionButton-1.0, each under its own licence, plus LibSquizzGrid,
